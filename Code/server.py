@@ -1,12 +1,13 @@
 import argparse
 import asyncio
+from collections import deque
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 import random
 import sys
 
-from protocol import HOST, PORT, TIMEOUT, encode, now_ms, subscribe
+from protocol import HOST, PORT, TIMEOUT, HISTORY, encode, now_ms, subscribe
 
 SYMBOLS = 'FPT VCB HPG VIC VNM MWG SSI BID TCB GAS VHM MBB ACB VRE VJC SAB VPB CTG MSN PLX GVR BVH VIB HDB POW STB TPB SHB BCM SSB'.split()
 SYMBOLS += [f'S{i:03}' for i in range(31, 201)]
@@ -21,9 +22,13 @@ class Market:
     def __init__(self, count, hz, notify=print):
         validate(count, hz)
         self.count, self.hz, self.notify = count, hz, notify
-        self.rows = [dict(symbol=s, price=random.randrange(150, 1300) * 100, change=0)
+        self.rows = [dict(symbol=s, price=random.randrange(250, 1300) * 100, change=0)
                      for s in SYMBOLS]
         self.seq, self.ts = 0, now_ms()
+        # Warm up once on the server so late joiners see the same tape.
+        self.trail = deque(maxlen=HISTORY)
+        for age in reversed(range(HISTORY)):
+            self.advance(self.ts - round(age * 1000 / hz))
         self.clients = {}
         self.connections = set()
         self.stop = asyncio.Event()
@@ -33,8 +38,23 @@ class Market:
         logging.info(message)
         self.notify(message)
 
+    def advance(self, stamp):
+        moves, lots = [], []
+        for row in self.rows:
+            price = row['price']
+            new = min(999900, max(1000, price + random.randint(-4, 4) * 100))
+            size = random.randint(1, 9)
+            row.update(price=new, change=new-price, volume=size*100)
+            moves.append(str((new-price)//100 + 4))
+            lots.append(str(size))
+        self.trail.append((stamp, ''.join(moves), ''.join(lots)))
+
     def frame(self, kind):
-        return encode(dict(type=kind, seq=self.seq, ts=self.ts, rows=self.rows[:self.count]))
+        message = dict(type=kind, seq=self.seq, ts=self.ts, rows=self.rows[:self.count])
+        if kind == 'snapshot':
+            message['trail'] = [[ts, moves[:self.count], lots[:self.count]]
+                                for ts, moves, lots in self.trail]
+        return encode(message)
 
     def configure(self, count, hz):
         validate(count, hz)
@@ -45,7 +65,9 @@ class Market:
 
     def publish(self, kind):
         self.seq += 1
-        self.ts = now_ms()
+        if kind == 'update':
+            self.ts = max(now_ms(), self.ts + 1)
+            self.advance(self.ts)
         packet = self.frame(kind)
         for writer, queue in list(self.clients.items()):
             if queue.full():
@@ -67,10 +89,6 @@ class Market:
                 continue
             except asyncio.TimeoutError:
                 pass
-            for row in self.rows[:self.count]:
-                price = row['price']
-                new = min(999900, max(1000, price + random.randint(-4, 4) * 100))
-                row.update(price=new, change=new - price)
             self.publish('update')
             deadline = max(deadline, loop.time() - 1 / self.hz)
 

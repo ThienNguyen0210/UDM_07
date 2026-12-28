@@ -1,5 +1,6 @@
 """Live TCP checks, desktop smoke test, and two measured load profiles."""
 import asyncio
+import csv
 import gc
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, ExitStack
@@ -13,8 +14,11 @@ import subprocess
 import sys
 import threading
 import time
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from client import Board
+from charts import aggregate, seed
 from protocol import HOST, HELLO, LIMIT, TIMEOUT, decode, encode
 from server import Market
 
@@ -45,6 +49,26 @@ def connection(port, request=HELLO):
         yield f
 
 
+def chart_checks():
+    bars = aggregate([(1000, 10500, 500, 200), (1400, 9800, -700, 300),
+                      (1600, 10200, 400, 100), (2000, 10100, -100, 200)], 1)
+    assert bars == [(1000, 10000, 10500, 9800, 10200, 600), (2000, 10200, 10200, 10100, 10100, 200)]
+    market = Market(200, 30)
+    raw = market.frame('snapshot')
+    snap = decode(raw)
+    before = seed(snap)
+    assert len(before['FPT']) == 96 and len(raw) <= LIMIT
+    market.publish('update')
+    after = seed(decode(market.frame('snapshot')))
+    assert all(list(before[k])[1:] == list(after[k])[:-1] for k in before)
+    snap['trail'][0][2] = '0' * 200
+    try:
+        decode(encode(snap))
+    except ValueError:
+        return dict(ohlcv=bars, symbols=len(before), ticks=len(before['FPT']), snapshot_bytes=len(raw), bad_trail_rejected=True)
+    raise AssertionError('Invalid history accepted')
+
+
 def functional():
     with server(12, 5) as (port, proc), ExitStack() as pool:
         clients = [pool.enter_context(connection(port)) for _ in range(3)]
@@ -66,9 +90,9 @@ def functional():
         subprocess.run([sys.executable, '-c',
                         f'import socket,os;s=socket.create_connection(({HOST!r},{port}),6);'
                         f's.sendall({HELLO!r});s.recv(4096);os._exit(0)'], check=True, timeout=10)
-        next_two = [decode(c.readline(), target) for c in clients]
-        assert next_two[0] == next_two[1] and proc.poll() is None
-        yield 'drop', {'survivors_checked': len(next_two), 'next_seq': next_two[0]['seq']}
+        survivors = [decode(c.readline(), target) for c in clients]
+        assert survivors[0] == survivors[1] == survivors[2] and proc.poll() is None
+        yield 'drop', {'survivors_checked': len(survivors), 'next_seq': survivors[0]['seq']}
         codes = []
         for invalid, code in [(b'bad\n', 'invalid_json'), (b'{}\n', 'expected_subscribe_v1'),
                               (b'{"type":"subscribe","version":true}\n', 'expected_subscribe_v1'),
@@ -87,16 +111,41 @@ def functional():
         assert rejected == 3
         yield 'frames', {'invalid_frames_rejected': rejected}
         window = Board(HOST, port)
+        errors = []
+        window.report_callback_exception = lambda typ, exc, tb: errors.append(exc)
         try:
             def wait_for(predicate):
                 end = time.monotonic() + 6
                 while not predicate():
                     window.update()
+                    assert not errors, errors
                     time.sleep(.02)
                     assert time.monotonic() < end, window.footer.cget('text')
             wait_for(lambda: 'update' in window.footer.cget('text'))
             assert len(window.table.get_children()) == 12
             yield 'gui', {'rows': 12, 'footer': window.footer.cget('text')}
+            assert len(window.ticks) >= 96 and len(window.chart.find_all()) > 30
+            window.interval(0)
+            window.toggle_mode()
+            window.chart.zoom(-10)
+            window.query.set('vcb')
+            window.update()
+            assert window.table.get_children() == ('VCB',)
+            x, y, width, height = window.table.bbox('VCB', 'symbol')
+            window.table.event_generate('<Button-1>', x=x+width//2, y=y+height//2)
+            window.update()
+            assert window.symbol == 'VCB' and window.chart.bars[-1].close == window.rows['VCB']['price']
+            window.switch_view()
+            window.query.set('')
+            window.update()
+            assert len(window.table.get_children()) == 12 and not errors, errors
+            with TemporaryDirectory() as temp:
+                path = Path(temp) / 'ticks.csv'
+                with patch('client.filedialog.asksaveasfilename', return_value=str(path)):
+                    window.export()
+                exported = list(csv.reader(path.read_text(encoding='utf-8-sig').splitlines()))
+                assert len(exported) == len(window.chart.bars)+1 and exported[-1][0] == 'VCB'
+            yield 'chart_ui', dict(symbol=window.symbol, mode=window.chart.mode, csv_rows=len(exported)-1)
             proc.kill()
             wait_for(lambda: window.feed is None)
             assert window.host.cget('state') == 'normal'
@@ -164,6 +213,7 @@ if __name__ == '__main__':
     results = {'when': datetime.now().astimezone().isoformat(timespec='seconds'),
                'system': platform.platform(), 'python': platform.python_version(),
                'logical_cpu': os.cpu_count(), 'cpu': platform.processor()}
+    results['history'] = chart_checks()
     for name, evidence in functional():
         results[name] = evidence
         print('PASS', name)

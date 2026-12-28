@@ -6,6 +6,7 @@ import time
 HOST, PORT = '127.0.0.1', 9070
 TIMEOUT = 6
 LIMIT = 65536
+HISTORY = 96
 HELLO = b'{"type":"subscribe","version":1}\n'
 
 
@@ -51,7 +52,30 @@ def decode(line, previous=None):
                 or symbol in symbols or type(price) is not int or not 0 < price <= 10**9
                 or type(change) is not int or not 0 < price - change <= 10**9):
             raise ValueError('Dữ liệu giá không hợp lệ')
+        volume = row.get('volume', 0)
+        if type(volume) is not int or not 0 <= volume <= 10**9:
+            raise ValueError('Khối lượng không hợp lệ')
         symbols.add(symbol)
+    if 'trail' in data:
+        trail = data['trail']
+        if kind != 'snapshot' or not isinstance(trail, list) or not 1 <= len(trail) <= HISTORY:
+            raise ValueError('Lịch sử không hợp lệ')
+        prev = 0
+        for item in trail:
+            if not isinstance(item, list) or len(item) != 3:
+                raise ValueError('Sai cấu trúc lịch sử')
+            stamp, moves, lots = item
+            if (type(stamp) is not int or not prev < stamp <= data['ts']
+                    or not isinstance(moves, str) or len(moves) != len(rows)
+                    or not re.fullmatch('[0-8]+', moves)
+                    or not isinstance(lots, str) or len(lots) != len(rows)
+                    or not re.fullmatch('[1-9]+', lots)):
+                raise ValueError('Dữ liệu lịch sử không hợp lệ')
+            prev = stamp
+        if prev != data['ts'] or any(row['change'] != (int(moves[i])-4)*100
+                                    or row.get('volume') != int(lots[i])*100
+                                    for i, row in enumerate(rows)):
+            raise ValueError('Lịch sử không khớp snapshot')
     return data
 
 

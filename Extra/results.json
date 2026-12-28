@@ -1,25 +1,51 @@
 {
-  "when": "2026-12-28T15:20:08+07:00",
+  "when": "2026-12-28T15:28:13+07:00",
   "system": "Windows-11-10.0.26100-SP0",
   "python": "3.14.10",
   "logical_cpu": 12,
   "cpu": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+  "history": {
+    "ohlcv": [
+      [
+        1000,
+        10000,
+        10500,
+        9800,
+        10200,
+        600
+      ],
+      [
+        2000,
+        10200,
+        10200,
+        10100,
+        10100,
+        200
+      ]
+    ],
+    "symbols": 200,
+    "ticks": 96,
+    "snapshot_bytes": 52244,
+    "bad_trail_rejected": true
+  },
   "snapshot": {
     "clients": 3,
     "sample": {
       "symbol": "FPT",
-      "price": 24500,
-      "change": 0
+      "price": 46900,
+      "change": 300,
+      "volume": 700
     },
-    "ts": 1798446008340
+    "ts": 1798446493437
   },
   "broadcast": {
     "identical_boards": 3,
     "seq": 1,
     "sample": {
       "symbol": "FPT",
-      "price": 24500,
-      "change": 0
+      "price": 47000,
+      "change": 100,
+      "volume": 300
     }
   },
   "drop": {
@@ -37,7 +63,12 @@
   },
   "gui": {
     "rows": 12,
-    "footer": "12 mã    •    update #3    •    0.0 tin/s    •    Dữ liệu giả lập"
+    "footer": "12 mã    •    update #4    •    0.0 tin/s    •    Dữ liệu giả lập"
+  },
+  "chart_ui": {
+    "symbol": "VCB",
+    "mode": "Đường",
+    "csv_rows": 98
   },
   "shutdown": {
     "status": "●  Thất bại",
@@ -46,28 +77,28 @@
   "config": {
     "symbols": "5 -> 20",
     "hz": "1 -> 10",
-    "next_update_ms": 113.79
+    "next_update_ms": 113.22
   },
   "normal": {
     "clients": 3,
     "symbols": 12,
     "hz": 2,
-    "duration_s": 10.487,
+    "duration_s": 10.486,
     "updates": 63,
     "min_per_client": 21,
     "msg_s": 6.01,
-    "KiB_s": 3.44,
+    "KiB_s": 4.36,
     "errors": 0
   },
   "stress": {
     "clients": 12,
     "symbols": 200,
     "hz": 20,
-    "duration_s": 10.049,
-    "updates": 2412,
-    "min_per_client": 201,
-    "msg_s": 240.02,
-    "KiB_s": 2139.61,
+    "duration_s": 10.046,
+    "updates": 2405,
+    "min_per_client": 200,
+    "msg_s": 239.39,
+    "KiB_s": 2742.17,
     "errors": 0
   }
 }

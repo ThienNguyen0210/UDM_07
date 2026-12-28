@@ -8,8 +8,8 @@ import time
 import tkinter as tk
 from pathlib import Path
 
-BG, PANEL, TEXT, MUTED = '#0b1424', '#142339', '#edf4ff', '#9bafc9'
-MINT, RED, GOLD = '#42dfb2', '#ff8091', '#ffc66e'
+BG, PANEL, TEXT, MUTED = '#101318', '#191d24', '#eaecef', '#929dad'
+MINT, RED, GOLD = '#14c784', '#ff5268', '#fcd535'
 
 
 class Window(tk.Tk):
@@ -24,7 +24,7 @@ class Window(tk.Tk):
         else:
             self.geometry('820x540')
         bar = self.line()
-        self.label(bar, '▰  MARKET PULSE', MINT, 13, 'bold').pack(side='left')
+        self.label(bar, '▰  MARKET PULSE', GOLD, 13, 'bold').pack(side='left')
         self.label(bar, '    /    ' + title, MUTED).pack(side='left')
         self.status = self.label(bar, '●  Chưa kết nối', GOLD, 10, 'bold')
         self.status.pack(side='right')

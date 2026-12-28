@@ -4,6 +4,16 @@
 
 **[Video demo có chú thích](Extra/demo.mp4)** · [Báo cáo](DOCX/UDM_07.docx) · [Slide](PPTX/UDM_07.pptx) · [Test cases](Test%20Cases%20Template.xlsx) · [Kết quả thực đo](Extra/results.json)
 
+![Biểu đồ nến, đường trung bình, khối lượng và danh sách mã](Extra/market.png)
+
+## Xem biểu đồ
+
+- Mở rộng một cửa sổ Client để xem đầy đủ thống kê. Chọn mã bên phải, nhập để tìm nhanh, bấm ☆ cạnh mã để đánh dấu và ☆ cạnh ô tìm để lọc mục yêu thích trong phiên. Bấm tiêu đề cột để sắp xếp.
+- **Nến / Đường** đổi kiểu biểu đồ. Chọn **Tick**, **1s**, **5s**, **15s**, **1m** để gom giá theo thời gian. Lăn chuột để phóng to hoặc thu nhỏ. Di chuột qua nến để đọc giá mở, cao nhất, thấp nhất, đóng và khối lượng (O/H/L/C/Vol).
+- **MA** bật/tắt trung bình cộng của 7 và 25 giá đóng gần nhất khi đủ nến. Cột phía dưới thể hiện tổng khối lượng giả lập mỗi nến. Giá và % ở đầu màn hình so với nhịp trước; Cao, Thấp và KL tính trên lịch sử đang giữ của mã.
+- **Bảng giá** hiển thị đủ các cột, nhấp đúp một mã để quay lại biểu đồ. **CSV** xuất toàn bộ nến đang giữ của mã và khung hiện tại (0 = Tick). **TCP** mở vùng địa chỉ và cổng; ngắt trước khi sửa.
+- Server tạo trước 96 nhịp giả lập. Khung dài có thể chỉ có một nến lúc bắt đầu. Nến đầu và cuối có thể chưa đủ khoảng thời gian; khi đổi cấu hình hoặc kết nối lại, lịch sử khởi tạo lại từ snapshot.
+
 ![Máy chủ và ba bảng giá nhận dữ liệu qua TCP](Extra/demo.png)
 
 ## Chạy trên Windows
@@ -33,16 +43,17 @@ Nếu bị từ chối kết nối, kiểm tra IP, cổng, trạng thái Server 
 
 ## Kiến trúc và giao thức v1
 
-`server.py` chạy vòng lặp asyncio trong luồng riêng khi bật GUI. Mỗi nhịp, Server sinh giá, đóng gói một lần và đưa vào hàng đợi riêng của từng kết nối. `client.py` có luồng đọc TCP và kiểm tra bản tin qua `protocol.py`. Tkinter chỉ vẽ bảng hoàn chỉnh mới nhất mỗi khoảng 40 ms. `desktop.py` chứa giao diện chung và điều khiển Server.
+`server.py` chạy vòng lặp asyncio trong luồng riêng khi bật GUI. Mỗi nhịp, Server sinh giá, đóng gói một lần và đưa vào hàng đợi riêng của từng kết nối. `client.py` có luồng đọc TCP và kiểm tra bản tin qua `protocol.py`. Tkinter vẽ trạng thái mới nhất mỗi khoảng 80 ms. Luồng mạng giữ tối đa 2.400 nhịp mỗi mã, kể cả khi bỏ qua lần vẽ. `charts.py` dựng nến và biểu đồ, `desktop.py` điều khiển Server.
 
 Mỗi bản tin là một đối tượng JSON UTF-8 kết thúc bằng LF. Cổng TCP mặc định 9070, có thể đổi từ 1 đến 65535. Ví dụ phiên một mã:
 
 ```jsonl
 {"type":"subscribe","version":1}
-{"type":"snapshot","seq":40,"ts":1780000000000,"rows":[{"symbol":"FPT","price":80200,"change":0}]}
-{"type":"update","seq":41,"ts":1780000000500,"rows":[{"symbol":"FPT","price":80500,"change":300}]}
+{"type":"snapshot","seq":40,"ts":1780000000000,"rows":[{"symbol":"FPT","price":80200,"change":0,"volume":200}],"trail":[[1780000000000,"4","2"]]}
+{"type":"update","seq":41,"ts":1780000000500,"rows":[{"symbol":"FPT","price":80500,"change":300,"volume":500}]}
 ```
 
+- Ví dụ rút gọn còn một nhịp. `trail` trong snapshot chứa tối đa 96 bộ `[ts, moves, lots]` từ cũ tới mới. Ký tự thứ i trong từng chuỗi ứng với dòng thứ i: thay đổi = (moves[i] − 4) × 100 đồng, khối lượng = lots[i] × 100 cổ phiếu. Client lần ngược từ giá mới nhất để dựng lịch sử, giữ snapshot trong giới hạn 64 KiB.
 - Client gửi đúng một yêu cầu subscribe (tối đa 512 byte trước LF). Server kiểm tra phiên bản và cấu trúc; lỗi trả về dạng `{"type":"error","code":"invalid_json"}` rồi đóng kết nối.
 - Snapshot ban đầu mang số `seq` hiện tại của Server. Mỗi lần phát tăng 1; `ts` là thời gian Unix mili giây dùng chung cho tất cả dòng. Mỗi update chứa toàn bộ bảng nên GUI có thể bỏ qua lần vẽ cũ khi quá tải. Thay đổi cấu hình tạo snapshot mới.
 - Client kiểm tra cấu trúc, thứ tự, tính duy nhất của mã, giá và khung hoàn tất (tối đa 64 KiB). Timeout kết nối, đọc socket Client, bắt tay và chờ ghi Server là 6 giây. Luồng giá duy trì phiên, TCP EOF kết thúc phiên. Hàng đợi Server đầy 8 bản tin thì ngắt riêng Client chậm.
@@ -55,6 +66,6 @@ Mỗi tải đo khoảng 10 giây với các Client TCP không vẽ GUI: 3 Clien
 
 ## Phạm vi và nhóm
 
-Giá sinh ngẫu nhiên, không giao dịch hoặc lấy dữ liệu sàn. Chỉ dùng ở máy cá nhân hoặc LAN tin cậy, chưa có TLS, đăng nhập, lịch sử hay tự động nối lại. Kiểm thử tải ngắn trên cùng máy không xác định sức chứa tối đa hoặc độ trễ Internet.
+Giá và khối lượng sinh ngẫu nhiên, không giao dịch hoặc lấy dữ liệu sàn. Chỉ dùng ở máy cá nhân hoặc LAN tin cậy, chưa có TLS, đăng nhập, lưu lịch sử lâu dài hay tự động nối lại. Kiểm thử tải ngắn trên cùng máy không xác định sức chứa tối đa hoặc độ trễ Internet.
 
 **Thành viên:** nhóm cần bổ sung họ tên, MSSV và phân công thực tế trước khi nộp. Các hạng mục: Server và protocol, Client và GUI, kiểm thử, báo cáo và demo.
