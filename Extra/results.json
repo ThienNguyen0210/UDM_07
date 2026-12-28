@@ -1,0 +1,73 @@
+{
+  "when": "2026-12-28T15:20:08+07:00",
+  "system": "Windows-11-10.0.26100-SP0",
+  "python": "3.14.10",
+  "logical_cpu": 12,
+  "cpu": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+  "snapshot": {
+    "clients": 3,
+    "sample": {
+      "symbol": "FPT",
+      "price": 24500,
+      "change": 0
+    },
+    "ts": 1798446008340
+  },
+  "broadcast": {
+    "identical_boards": 3,
+    "seq": 1,
+    "sample": {
+      "symbol": "FPT",
+      "price": 24500,
+      "change": 0
+    }
+  },
+  "drop": {
+    "survivors_checked": 3,
+    "next_seq": 2
+  },
+  "errors": [
+    "invalid_json",
+    "expected_subscribe_v1",
+    "expected_subscribe_v1",
+    "request_too_long"
+  ],
+  "frames": {
+    "invalid_frames_rejected": 3
+  },
+  "gui": {
+    "rows": 12,
+    "footer": "12 mã    •    update #3    •    0.0 tin/s    •    Dữ liệu giả lập"
+  },
+  "shutdown": {
+    "status": "●  Thất bại",
+    "retry_enabled": true
+  },
+  "config": {
+    "symbols": "5 -> 20",
+    "hz": "1 -> 10",
+    "next_update_ms": 113.79
+  },
+  "normal": {
+    "clients": 3,
+    "symbols": 12,
+    "hz": 2,
+    "duration_s": 10.487,
+    "updates": 63,
+    "min_per_client": 21,
+    "msg_s": 6.01,
+    "KiB_s": 3.44,
+    "errors": 0
+  },
+  "stress": {
+    "clients": 12,
+    "symbols": 200,
+    "hz": 20,
+    "duration_s": 10.049,
+    "updates": 2412,
+    "min_per_client": 201,
+    "msg_s": 240.02,
+    "KiB_s": 2139.61,
+    "errors": 0
+  }
+}
