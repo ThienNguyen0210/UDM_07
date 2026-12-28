@@ -2,66 +2,14 @@ import argparse
 import csv
 import tkinter as tk
 from tkinter import filedialog
-import socket
-import threading
 import time
-from datetime import datetime
 from tkinter import ttk
 
 from desktop import BG, GOLD, MINT, MUTED, PANEL, RED, TEXT
-from charts import Chart, GRID, aggregate, seed
-from protocol import HELLO, HOST, LIMIT, PORT, TIMEOUT, decode
-
-
-class Feed(threading.Thread):
-    """Keep every validated tick, independently of the GUI's paint rate."""
-    def __init__(self, host, port):
-        super().__init__(daemon=True)
-        self.address = host, port
-        self.cancelled = threading.Event()
-        self.sock = None
-        self.lock = threading.Lock()
-        self.tape = {}
-        self.packet = None
-        self.error = None
-        self.total = 0
-
-    def cancel(self):
-        self.cancelled.set()
-        if self.sock:
-            try:
-                self.sock.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-
-    def run(self):
-        try:
-            with socket.create_connection(self.address, timeout=TIMEOUT) as sock:
-                self.sock = sock
-                if self.cancelled.is_set():
-                    return
-                sock.sendall(HELLO)
-                with sock.makefile('rb') as source:
-                    last = None
-                    while not self.cancelled.is_set():
-                        packet = decode(source.readline(LIMIT + 1), last)
-                        fresh = seed(packet) if packet['type'] == 'snapshot' else None
-                        with self.lock:
-                            if fresh is not None:
-                                self.tape = fresh
-                            else:
-                                if (packet['ts'] <= self.packet['ts'] or
-                                        self.tape.keys() != {r['symbol'] for r in packet['rows']}):
-                                    raise ValueError('Bản cập nhật không khớp bảng giá')
-                                for r in packet['rows']:
-                                    self.tape[r['symbol']].append((packet['ts'], r['price'], r['change'], r.get('volume', 0)))
-                            self.packet = packet
-                            self.total += 1
-                            last = packet['seq']
-        except (OSError, ValueError, EOFError, RecursionError, OverflowError) as exc:
-            self.error = str(exc) or 'Kết nối thất bại'
-        finally:
-            self.sock = None
+from candles import aggregate, local_time
+from charts import Chart, GRID
+from feed import Feed
+from protocol import HOST, PORT
 
 
 class Board(tk.Tk):
@@ -76,10 +24,12 @@ class Board(tk.Tk):
             self.geometry(f'{w-18}x{h-42}+{tile%2*w}+{tile//2*h}')
         else:
             self.geometry(f'{min(1340,w-50)}x{min(790,h-110)}')
-        self.symbol, self.seconds, self.favorites = '', 1, set()
+        self.symbol, self.period, self.favorites = '', '1D', set()
+        self.last_data = None
+        self.history_error = False
         self.sort, self.desc = None, False
         self.only_stars = self.full_table = False
-        self.rows, self.ticks = {}, []
+        self.rows, self.history = {}, []
         self.compact, self.dirty = None, True
         self.feed = self.source = None
         self.seq = None
@@ -120,9 +70,9 @@ class Board(tk.Tk):
         tools = tk.Frame(self.plot, bg=PANEL, padx=4, pady=3)
         tools.pack(fill='x')
         self.intervals = {}
-        for label, seconds in [('Tick', 0), ('1s', 1), ('5s', 5), ('15s', 15), ('1m', 60)]:
-            self.intervals[seconds] = self.button(tools, label, lambda n=seconds: self.interval(n))
-        self.intervals[1].config(fg=GOLD, bg=GRID)
+        for period in ('1D', '1W', '1M'):
+            self.intervals[period] = self.button(tools, period, lambda p=period: self.interval(p))
+        self.intervals[self.period].config(fg=GOLD, bg=GRID)
         self.chart = Chart(self.plot)
         self.chart.pack(fill='both', expand=True)
         self.ma = self.button(tools, 'MA', self.toggle_ma, 'right')
@@ -149,7 +99,7 @@ class Board(tk.Tk):
         self.table = ttk.Treeview(self.book, show='headings', selectmode='browse',
                                   columns=('star', 'symbol', 'price', 'change', 'pct', 'volume', 'ts'))
         for col, title, width in zip(self.table['columns'], ('★', 'Mã', 'Giá ₫', '+/−', '%', 'KL', 'Cập nhật'),
-                                     (24, 46, 68, 62, 64, 64, 116)):
+                                     (24, 46, 68, 62, 64, 94, 144)):
             self.table.heading(col, text=title, command=lambda key=col: self.order(key))
             self.table.column(col, width=width, anchor='center', stretch=col != 'star')
         for tag, color in [('up', MINT), ('down', RED), ('flat', GOLD)]:
@@ -225,10 +175,10 @@ class Board(tk.Tk):
         self.full_table = not self.full_table
         self.layout()
 
-    def interval(self, seconds):
-        self.intervals[self.seconds].config(bg=PANEL, fg=TEXT)
-        self.seconds = seconds
-        self.intervals[seconds].config(bg=GRID, fg=GOLD)
+    def interval(self, period):
+        self.intervals[self.period].config(bg=PANEL, fg=TEXT)
+        self.period = period
+        self.intervals[period].config(bg=GRID, fg=GOLD)
         self.replot()
 
     def toggle_ma(self):
@@ -245,15 +195,15 @@ class Board(tk.Tk):
         if not self.chart.bars:
             return
         bars = list(self.chart.bars)
-        symbol, seconds = self.symbol, self.seconds
-        path = filedialog.asksaveasfilename(parent=self, initialfile=f'{symbol}_{seconds}s.csv',
+        symbol, period = self.symbol, self.period
+        path = filedialog.asksaveasfilename(parent=self, initialfile=f'{symbol}_{period}.csv',
                                             defaultextension='.csv', filetypes=[('CSV', '*.csv')])
         if path:
             try:
                 with open(path, 'w', encoding='utf-8-sig', newline='') as out:
                     writer = csv.writer(out)
-                    writer.writerow(['symbol', 'interval_s', 'unix_ms', 'open', 'high', 'low', 'close', 'volume'])
-                    writer.writerows((symbol, seconds, *bar) for bar in bars)
+                    writer.writerow(['symbol', 'interval', 'unix_ms', 'open', 'high', 'low', 'close', 'volume'])
+                    writer.writerows((symbol, period, *bar) for bar in bars)
             except OSError as exc:
                 from tkinter.messagebox import showerror
                 showerror('Không thể ghi CSV', str(exc), parent=self)
@@ -293,8 +243,9 @@ class Board(tk.Tk):
         except ValueError as exc:
             return self.error(exc)
         self.net.pack_forget()
-        self.rows, self.ticks, self.chart.bars = {}, [], []
-        self.seq = None
+        self.rows, self.history, self.chart.bars = {}, [], []
+        self.seq = self.last_data = None
+        self.history_error = False
         self.chart.draw()
         self.refresh_table()
         for label in (self.name, self.price, self.delta, self.info, self.stamp):
@@ -358,7 +309,7 @@ class Board(tk.Tk):
             delta = row['change']
             tag = 'up' if delta > 0 else 'down' if delta < 0 else 'flat'
             values = ('★' if key in self.favorites else '☆', key, f"{row['price']:,}",
-                      f'{delta:+,}', f"{row['pct']:+.2f}%", f"{row.get('volume',0):,}", self.time_label)
+                      f'{delta:+,}', f"{row['pct']:+.2f}%", f"{row.get('volume',0):,}", local_time(row['ts']).strftime('%d/%m/%y %H:%M:%S'))
             self.table.item(key, values=values, tags=(tag,))
         if self.symbol in keys:
             self.table.selection_set(self.symbol)
@@ -367,7 +318,9 @@ class Board(tk.Tk):
         self.breadth.config(text=f'▲ {up}     ━ {len(self.rows)-up-down}     ▼ {down}')
 
     def replot(self):
-        self.chart.bars = aggregate(self.ticks, self.seconds)
+        if self.symbol not in self.rows:
+            return
+        self.chart.bars = aggregate(self.history, self.rows[self.symbol], self.period)
         if not self.full_table:
             self.chart.draw()
 
@@ -376,15 +329,22 @@ class Board(tk.Tk):
             return
         with self.source.lock:
             packet = self.source.packet
-            if packet is None or (packet['seq'] == self.seq and not self.dirty):
-                return
-            if self.symbol not in self.source.tape:
-                self.symbol = packet['rows'][0]['symbol']
-            self.ticks = list(self.source.tape[self.symbol])
-        self.dirty = False
-        self.seq = packet['seq']
-        self.time_label = datetime.fromtimestamp(packet['ts']/1000).strftime('%H:%M:%S.%f')[:-3]
-        self.rows = {r['symbol']: dict(r, pct=100*r['change']/(r['price']-r['change'])) for r in packet['rows']}
+        if not packet:
+            return
+        if self.symbol not in (r['symbol'] for r in packet['rows']):
+            self.symbol = packet['rows'][0]['symbol']
+        history, failed = self.source.history_for(self.symbol)
+        key = (packet['fetched'], self.symbol, len(packet['rows']), len(history), failed)
+        if self.dirty or key != self.last_data:
+            self.last_data, self.dirty = key, False
+            self.history, self.history_error = history, failed
+            self.render_board(packet['rows'])
+        if self.feed and self.seq != packet['seq']:
+            self.seq = packet['seq']
+            self.show_rate(packet)
+
+    def render_board(self, rows):
+        self.rows = {r['symbol']: dict(r, pct=100*r['change']/(r['price']-r['change'])) for r in rows}
         self.refresh_table()
         self.replot()
         r = self.rows[self.symbol]
@@ -392,19 +352,26 @@ class Board(tk.Tk):
         self.name.config(text=self.symbol+' / VND')
         self.price.config(text=f"{r['price']:,}", fg=color)
         self.delta.config(text=f"{r['change']:+,}   ({r['pct']:+.2f}%)", fg=color)
-        self.stamp.config(text=self.time_label)
-        bars = self.chart.bars
+        self.stamp.config(text=local_time(r['ts']).strftime('%d/%m/%Y %H:%M:%S'))
         self.info.config(text='' if self.compact else
-                         f"  Cao  {max(b.high for b in bars):,}     Thấp  {min(b.low for b in bars):,}     KL  {sum(b.volume for b in bars):,}")
-        if not self.feed:
-            return
+                         f"  Cao  {r['high']:,}     Thấp  {r['low']:,}     KL  {r['volume']:,}")
+
+    def show_rate(self, packet):
         now = time.monotonic()
         if now - self.last_check >= 1:
             self.rate = (self.feed.total - self.received) / (now - self.last_check)
             self.received, self.last_check = self.feed.total, now
-        self.state_text('Đã kết nối', MINT)
-        self.footer.config(text=f"{len(self.rows)} mã    •    {packet['type']} #{packet['seq']}    •    "
-                           f"{self.rate:.1f} tin/s    •    Dữ liệu giả lập", fg=MUTED)
+        stale = packet['stale']
+        self.state_text('Dùng giá cũ' if stale else 'Đã kết nối', GOLD if stale else MINT)
+        note = 'VNDIRECT • có thể trễ'
+        if stale:
+            note = 'Lỗi nguồn • giá cũ'
+        elif self.history_error:
+            note = 'Lỗi lịch sử • chỉ phiên cuối'
+        elif not self.history:
+            note = 'Đang tải lịch sử…'
+        self.footer.config(text=f"{len(self.rows)} mã  •  {packet['type']} #{packet['seq']}  •  "
+                           f"{self.rate:.1f} tin/s  •  {note}", fg=GOLD if stale else MUTED)
 
 
 if __name__ == '__main__':

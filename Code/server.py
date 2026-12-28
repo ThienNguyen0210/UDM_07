@@ -1,20 +1,19 @@
 import argparse
 import asyncio
-from collections import deque
+from http.client import HTTPException
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-import random
 import sys
 
-from protocol import HOST, PORT, TIMEOUT, HISTORY, encode, now_ms, subscribe
+from market_data import POLL_SECONDS, fetch_board, fetch_history
+from protocol import HOST, PORT, TIMEOUT, MAX_SYMBOLS, encode, now_ms, parse_request
 
-SYMBOLS = 'FPT VCB HPG VIC VNM MWG SSI BID TCB GAS VHM MBB ACB VRE VJC SAB VPB CTG MSN PLX GVR BVH VIB HDB POW STB TPB SHB BCM SSB'.split()
-SYMBOLS += [f'S{i:03}' for i in range(31, 201)]
+SOURCE_ERRORS = (ValueError, OSError, HTTPException, RecursionError)
 
 
 def validate(count, hz):
-    if not 1 <= count <= 200 or not 1 <= hz <= 30:
+    if not 1 <= count <= MAX_SYMBOLS or not 1 <= hz <= 30:
         raise ValueError('Cần 1–200 mã và 1–30 lần/giây')
 
 
@@ -22,13 +21,11 @@ class Market:
     def __init__(self, count, hz, notify=print):
         validate(count, hz)
         self.count, self.hz, self.notify = count, hz, notify
-        self.rows = [dict(symbol=s, price=random.randrange(250, 1300) * 100, change=0)
-                     for s in SYMBOLS]
-        self.seq, self.ts = 0, now_ms()
-        # Warm up once on the server so late joiners see the same tape.
-        self.trail = deque(maxlen=HISTORY)
-        for age in reversed(range(HISTORY)):
-            self.advance(self.ts - round(age * 1000 / hz))
+        self.rows = []
+        self.seq = self.fetched = 0
+        self.stale = True
+        self.history_cache = {}
+        self.history_lock = asyncio.Lock()
         self.clients = {}
         self.connections = set()
         self.stop = asyncio.Event()
@@ -38,23 +35,45 @@ class Market:
         logging.info(message)
         self.notify(message)
 
-    def advance(self, stamp):
-        moves, lots = [], []
-        for row in self.rows:
-            price = row['price']
-            new = min(999900, max(1000, price + random.randint(-4, 4) * 100))
-            size = random.randint(1, 9)
-            row.update(price=new, change=new-price, volume=size*100)
-            moves.append(str((new-price)//100 + 4))
-            lots.append(str(size))
-        self.trail.append((stamp, ''.join(moves), ''.join(lots)))
+    async def refresh_board(self):
+        symbols = [row['symbol'] for row in self.rows]
+        try:
+            rows = await asyncio.to_thread(fetch_board, symbols)
+            if any(new['ts'] < old['ts'] for new, old in zip(rows, self.rows)):
+                raise ValueError('Dữ liệu nguồn lùi thời gian')
+        except SOURCE_ERRORS as exc:
+            self.stale = True
+            if not self.rows:
+                raise OSError(f'Không tải được giá VNDIRECT: {exc}') from exc
+            self.log(f'ERROR VNDIRECT {exc}')
+            return
+        self.rows, self.fetched, self.stale = rows, now_ms(), False
+        self.log(f'VNDIRECT fetched={self.fetched} symbols={len(rows)}')
+
+    async def poll(self):
+        while True:
+            await asyncio.sleep(POLL_SECONDS)
+            await self.refresh_board()
+
+    async def history(self, symbol):
+        if symbol not in {r['symbol'] for r in self.rows[:self.count]}:
+            raise ValueError('unknown_symbol')
+        async with self.history_lock:
+            cached = self.history_cache.get(symbol)
+            if cached and now_ms() - cached[0] < 300_000:
+                return cached[1]
+            try:
+                rows = await asyncio.to_thread(fetch_history, symbol)
+            except SOURCE_ERRORS as exc:
+                self.log(f'ERROR history {symbol}: {exc}')
+                raise ValueError('history_unavailable') from exc
+            packet = encode(dict(type='history', rows=rows))
+            self.history_cache[symbol] = now_ms(), packet
+            return packet
 
     def frame(self, kind):
-        message = dict(type=kind, seq=self.seq, ts=self.ts, rows=self.rows[:self.count])
-        if kind == 'snapshot':
-            message['trail'] = [[ts, moves[:self.count], lots[:self.count]]
-                                for ts, moves, lots in self.trail]
-        return encode(message)
+        return encode(dict(type=kind, seq=self.seq, ts=now_ms(), fetched=self.fetched,
+                           stale=self.stale, rows=self.rows[:self.count]))
 
     def configure(self, count, hz):
         validate(count, hz)
@@ -65,9 +84,6 @@ class Market:
 
     def publish(self, kind):
         self.seq += 1
-        if kind == 'update':
-            self.ts = max(now_ms(), self.ts + 1)
-            self.advance(self.ts)
         packet = self.frame(kind)
         for writer, queue in list(self.clients.items()):
             if queue.full():
@@ -107,7 +123,12 @@ class Market:
                 line = await asyncio.wait_for(reader.readline(), TIMEOUT)
             except ValueError:
                 raise ValueError('request_too_long') from None
-            subscribe(line)
+            symbol = parse_request(line)
+            if symbol:
+                packet = await asyncio.wait_for(self.history(symbol), 14)
+                writer.write(packet)
+                await asyncio.wait_for(writer.drain(), TIMEOUT)
+                return
             queue = asyncio.Queue(maxsize=8)
             queue.put_nowait(self.frame('snapshot'))
             self.clients[writer] = queue
@@ -148,14 +169,18 @@ class Market:
 
     async def run(self, host, port):
         self.loop = asyncio.get_running_loop()
+        await self.refresh_board()
+        if self.stop.is_set():
+            return
         server = await asyncio.start_server(self.session, host, port, limit=512)
         self.log(f'LISTEN {host}:{server.sockets[0].getsockname()[1]} symbols={self.count} hz={self.hz}')
         ticks = asyncio.create_task(self.ticks())
+        poll = asyncio.create_task(self.poll())
         try:
             await self.stop.wait()
         finally:
             server.close()
-            tasks = [ticks, *self.connections]
+            tasks = [ticks, poll, *self.connections]
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)

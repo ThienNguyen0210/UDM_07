@@ -100,7 +100,7 @@ class Control(Window):
             return self.error(exc)
         for w in (self.toggle, self.host, self.port):
             w.config(state='disabled')
-        self.state_text('Đang mở cổng', GOLD)
+        self.state_text('Đang tải VNDIRECT…', GOLD)
         threading.Thread(target=self.serve, daemon=True).start()
 
     def serve(self):

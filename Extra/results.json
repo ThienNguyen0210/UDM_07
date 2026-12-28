@@ -1,51 +1,35 @@
 {
-  "when": "2026-12-28T15:28:13+07:00",
+  "when": "2026-12-28T15:35:35+07:00",
   "system": "Windows-11-10.0.26100-SP0",
   "python": "3.14.10",
   "logical_cpu": 12,
   "cpu": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
-  "history": {
-    "ohlcv": [
-      [
-        1000,
-        10000,
-        10500,
-        9800,
-        10200,
-        600
-      ],
-      [
-        2000,
-        10200,
-        10200,
-        10100,
-        10100,
-        200
-      ]
-    ],
-    "symbols": 200,
-    "ticks": 96,
-    "snapshot_bytes": 52244,
-    "bad_trail_rejected": true
-  },
   "snapshot": {
     "clients": 3,
     "sample": {
       "symbol": "FPT",
-      "price": 46900,
-      "change": 300,
-      "volume": 700
+      "price": 44800,
+      "change": -2300,
+      "volume": 7757800,
+      "ts": 1798444149000,
+      "open": 47200,
+      "high": 47450,
+      "low": 44750
     },
-    "ts": 1798446493437
+    "ts": 1798446936904
   },
   "broadcast": {
     "identical_boards": 3,
     "seq": 1,
     "sample": {
       "symbol": "FPT",
-      "price": 47000,
-      "change": 100,
-      "volume": 300
+      "price": 44800,
+      "change": -2300,
+      "volume": 7757800,
+      "ts": 1798444149000,
+      "open": 47200,
+      "high": 47450,
+      "low": 44750
     }
   },
   "drop": {
@@ -54,51 +38,65 @@
   },
   "errors": [
     "invalid_json",
-    "expected_subscribe_v1",
-    "expected_subscribe_v1",
+    "expected_version_2",
+    "expected_version_2",
     "request_too_long"
   ],
   "frames": {
     "invalid_frames_rejected": 3
   },
+  "history": {
+    "days": 180,
+    "weeks": 39,
+    "latest": [
+      1798444149000,
+      47200,
+      47450,
+      44750,
+      44800,
+      7757800
+    ],
+    "repeated_volume": false
+  },
   "gui": {
     "rows": 12,
-    "footer": "12 mã    •    update #4    •    0.0 tin/s    •    Dữ liệu giả lập"
+    "footer": "12 mã  •  update #8  •  0.0 tin/s  •  VNDIRECT • có thể trễ"
   },
   "chart_ui": {
     "symbol": "VCB",
     "mode": "Đường",
-    "csv_rows": 98
+    "csv_rows": 39
   },
   "shutdown": {
     "status": "●  Thất bại",
     "retry_enabled": true
   },
   "config": {
+    "stale_marked": true,
     "symbols": "5 -> 20",
     "hz": "1 -> 10",
-    "next_update_ms": 113.22
+    "next_update_ms": 102.15
   },
   "normal": {
     "clients": 3,
     "symbols": 12,
     "hz": 2,
-    "duration_s": 10.486,
+    "duration_s": 10.488,
     "updates": 63,
     "min_per_client": 21,
     "msg_s": 6.01,
-    "KiB_s": 4.36,
+    "KiB_s": 8.98,
     "errors": 0
   },
   "stress": {
     "clients": 12,
     "symbols": 200,
     "hz": 20,
-    "duration_s": 10.046,
-    "updates": 2405,
+    "duration_s": 10.063,
+    "updates": 2407,
     "min_per_client": 200,
-    "msg_s": 239.39,
-    "KiB_s": 2742.17,
+    "msg_s": 239.2,
+    "KiB_s": 5371.15,
     "errors": 0
   }
 }

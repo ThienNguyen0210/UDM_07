@@ -1,59 +1,14 @@
-"""Bounded tick storage, time-based OHLCV aggregation and Tk chart."""
-from collections import deque
-from datetime import datetime
+"""Tk candlestick chart, moving averages and volume."""
 import tkinter as tk
-from typing import NamedTuple
 
+from candles import local_time
 from desktop import GOLD, MINT, MUTED, PANEL, RED, TEXT
 
 GRID, PURPLE = '#292e37', '#ba8cff'
-MAX_TICKS = 2400
-
-
-class Candle(NamedTuple):
-    ts: int
-    open: int
-    high: int
-    low: int
-    close: int
-    volume: int
-
-
-def seed(packet):
-    """Reconstruct closes backwards from the signed price steps in a snapshot."""
-    result = {}
-    for i, row in enumerate(packet['rows']):
-        ticks = deque(maxlen=MAX_TICKS)
-        close = row['price']
-        for stamp, moves, lots in reversed(packet.get('trail', [])):
-            change = (int(moves[i])-4)*100
-            ticks.appendleft((stamp, close, change, int(lots[i])*100))
-            close -= change
-            if close <= 0:
-                raise ValueError('Giá lịch sử không hợp lệ')
-        if not ticks:
-            ticks.append((packet['ts'], close, row['change'], row.get('volume', 0)))
-        result[row['symbol']] = ticks
-    return result
-
-
-def aggregate(ticks, seconds):
-    bars = []
-    span = seconds * 1000
-    for ts, close, change, volume in ticks:
-        start = ts - ts % span if span else ts
-        if span and bars and bars[-1].ts == start:
-            b = bars[-1]
-            bars[-1] = Candle(start, b.open, max(close, b.high), min(close, b.low),
-                              close, b.volume + volume)
-        else:
-            opening = close - change
-            bars.append(Candle(start, opening, max(opening, close), min(opening, close), close, volume))
-    return bars
 
 
 def clock(ts):
-    return datetime.fromtimestamp(ts / 1000).strftime('%H:%M:%S')
+    return local_time(ts).strftime('%d/%m/%y')
 
 
 class Chart(tk.Canvas):

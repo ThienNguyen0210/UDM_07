@@ -1,71 +1,75 @@
-# UDM_07 · Market Pulse
+# UDM_07 · Market Pulse — bảng giá chứng khoán Việt Nam
 
-Ứng dụng desktop nhận và hiển thị bảng giá chứng khoán giả lập qua TCP theo thời gian thực. Một máy chủ phát cùng một bảng giá cho nhiều máy khách. Giá tính bằng đồng Việt Nam; thay đổi tính so với lần phát trước, không phải giá đóng cửa hôm qua.
+Server lấy dữ liệu cổ phiếu thật từ **VNDIRECT** qua HTTPS, chuẩn hóa giá sang VND rồi phát bảng giá qua TCP tới nhiều Client desktop. Không sinh giá, mã hoặc khối lượng ngẫu nhiên.
 
-**[Video demo có chú thích](Extra/demo.mp4)** · [Báo cáo](DOCX/UDM_07.docx) · [Slide](PPTX/UDM_07.pptx) · [Test cases](Test%20Cases%20Template.xlsx) · [Kết quả thực đo](Extra/results.json)
+**[Video 3 Client](Extra/demo.mp4)** · [Nhật ký demo](Extra/demo-events.txt) · [Báo cáo](DOCX/UDM_07.docx) · [Slide](PPTX/UDM_07.pptx) · [Test cases](Test%20Cases%20Template.xlsx) · [Kết quả đo](Extra/results.json)
 
-![Biểu đồ nến, đường trung bình, khối lượng và danh sách mã](Extra/market.png)
+![Biểu đồ FPT theo ngày và bảng giá](Extra/market.png)
 
-## Xem biểu đồ
+## Chạy demo
 
-- Mở rộng một cửa sổ Client để xem đầy đủ thống kê. Chọn mã bên phải, nhập để tìm nhanh, bấm ☆ cạnh mã để đánh dấu và ☆ cạnh ô tìm để lọc mục yêu thích trong phiên. Bấm tiêu đề cột để sắp xếp.
-- **Nến / Đường** đổi kiểu biểu đồ. Chọn **Tick**, **1s**, **5s**, **15s**, **1m** để gom giá theo thời gian. Lăn chuột để phóng to hoặc thu nhỏ. Di chuột qua nến để đọc giá mở, cao nhất, thấp nhất, đóng và khối lượng (O/H/L/C/Vol).
-- **MA** bật/tắt trung bình cộng của 7 và 25 giá đóng gần nhất khi đủ nến. Cột phía dưới thể hiện tổng khối lượng giả lập mỗi nến. Giá và % ở đầu màn hình so với nhịp trước; Cao, Thấp và KL tính trên lịch sử đang giữ của mã.
-- **Bảng giá** hiển thị đủ các cột, nhấp đúp một mã để quay lại biểu đồ. **CSV** xuất toàn bộ nến đang giữ của mã và khung hiện tại (0 = Tick). **TCP** mở vùng địa chỉ và cổng; ngắt trước khi sửa.
-- Server tạo trước 96 nhịp giả lập. Khung dài có thể chỉ có một nến lúc bắt đầu. Nến đầu và cuối có thể chưa đủ khoảng thời gian; khi đổi cấu hình hoặc kết nối lại, lịch sử khởi tạo lại từ snapshot.
+Cần Python 3.10+ có Tkinter và Internet trên Server. Không cần cài thư viện ngoài. Tại thư mục gốc, bấm **Demo.bat** hoặc chạy `py -3 Code/server.py --demo`.
 
-![Máy chủ và ba bảng giá nhận dữ liệu qua TCP](Extra/demo.png)
+1. Đợi Server tải bảng thật. Ba Client tự mở thành ba tiến trình riêng. Bấm **Bảng giá** để xem mã, giá, thay đổi, %, khối lượng và ngày giờ nguồn (UTC+7). So sánh cùng số bản tin giữa các Client.
+2. Đổi **Mã** từ 12 sang 30 và **Hz** từ 2 sang 5, bấm **Áp dụng**. Server hỗ trợ 1–200 mã và 1–30 lần gửi/giây. Mỗi lần đổi cấu hình tạo snapshot mới, giữ kết nối cũ.
+3. Chọn mã để xem nến **1D / 1W / 1M** (ngày, tuần, tháng), đường giá và MA7/25. Rê chuột xem OHLCV, cuộn để zoom. Nhập để tìm mã, ☆ để đánh dấu và lọc. **CSV** xuất các nến hiện có. Bấm tiêu đề cột để sắp xếp, nhấp đúp mã để mở biểu đồ.
+4. Thử **Ngắt** một Client rồi **Kết nối** lại. **TCP** mở trường địa chỉ, cổng. Bấm **Dừng** trên Server để kiểm tra báo lỗi. Xem `Code/server.log` để đối chiếu kết nối, lỗi và thời điểm tải nguồn.
 
-## Chạy trên Windows
+![Máy chủ và 3 Client](Extra/demo.png)
 
-Cần Python 3.10+ kèm Tcl/Tk. Ứng dụng và kiểm thử chỉ dùng thư viện chuẩn. Mở thư mục dự án, nhấp đúp **Demo.bat** hoặc chạy:
-
-```powershell
-py -3 Code/server.py --demo
-```
-
-1. Cửa sổ máy chủ mở cổng `127.0.0.1:9070`, sau đó khởi chạy **3 tiến trình Client**. So sánh mã, giá, thời điểm và số thứ tự bản tin giữa các bảng. Cuộn để xem các dòng dưới.
-2. Tại Server, đổi **Mã** từ 12 thành 30, **Hz** từ 2 thành 5 rồi bấm **Áp dụng**. Cả ba bảng nhận snapshot mới mà không phải kết nối lại. Miền hợp lệ: 1–200 mã, 1–30 Hz.
-3. Bấm **Ngắt** trên một Client. Hai bảng còn lại tiếp tục chạy. Bấm **Kết nối** để nhận lại snapshot. Bấm **Dừng** ở Server để thử mất kết nối; bật lại Server và kết nối lại từng Client. Dòng giá giữ lại khi ngắt chỉ là dữ liệu cũ.
-4. Đóng các cửa sổ khi kết thúc. Log có thời gian, địa chỉ, kết nối, lỗi và cấu hình nằm tại `Code/server.log`.
-
-### Chạy riêng / mạng LAN tin cậy
+### Mạng LAN tin cậy
 
 ```powershell
-# Máy chủ: bỏ --headless nếu muốn điều khiển qua GUI
+# Máy chủ: bỏ --headless nếu cần giao diện điều khiển
 py -3 Code/server.py --host 0.0.0.0 --port 9070 --count 30 --hz 5 --headless
-
-# Mỗi máy khách: thay IP ví dụ bằng IPv4 thực của máy chủ
+# Máy khách: dùng IPv4 thực của máy chủ
 py -3 Code/client.py --host 192.168.1.10 --port 9070
 ```
 
-Nếu bị từ chối kết nối, kiểm tra IP, cổng, trạng thái Server và quyền TCP trên tường lửa mạng riêng. Nếu cổng bận, đổi cổng trên cả hai đầu. Không dùng `0.0.0.0` làm địa chỉ đích của Client.
+Mặc định 127.0.0.1:9070. Có thể đổi cổng 1–65535. Kiểm tra tường lửa mạng riêng khi chạy LAN. Nếu không tải được bảng đầu tiên, kiểm tra mạng và quyền truy cập API rồi bấm Bật lại. Server không thay bằng dữ liệu tự tạo.
 
-## Kiến trúc và giao thức v1
+## Hiểu đúng dữ liệu
 
-`server.py` chạy vòng lặp asyncio trong luồng riêng khi bật GUI. Mỗi nhịp, Server sinh giá, đóng gói một lần và đưa vào hàng đợi riêng của từng kết nối. `client.py` có luồng đọc TCP và kiểm tra bản tin qua `protocol.py`. Tkinter vẽ trạng thái mới nhất mỗi khoảng 80 ms. Luồng mạng giữ tối đa 2.400 nhịp mỗi mã, kể cả khi bỏ qua lần vẽ. `charts.py` dựng nến và biểu đồ, `desktop.py` điều khiển Server.
+- [Bảng giá VNDIRECT](https://api-finfo.vndirect.com.vn/v4/stock_prices?sort=date:desc&q=floor:HOSE~type:STOCK&size=1000) cung cấp bản ghi theo phiên, có thể chậm hoặc chỉ cập nhật cuối ngày. Server kiểm tra lại nguồn sau mỗi 10 giây kể từ lần tải trước. **Hz là nhịp phát TCP**, không phải số giao dịch mới. Ngoài giờ, giá và giờ nguồn có thể đứng yên trong khi `seq` vẫn tăng. Không cam kết giá tick-by-tick.
+- Ưu tiên FPT, VCB, HPG và các mã trong `PRIORITY`, sau đó theo mã chữ cái. Danh sách ổn định trong phiên Server. `price = close × 1000`, `change = (close − basicPrice) × 1000`, `% = change / (price − change) × 100`, `volume = nmVolume` (khối lượng khớp lệnh phiên). Sử dụng giá chưa điều chỉnh.
+- [Ví dụ lịch sử FPT](https://api-finfo.vndirect.com.vn/v4/stock_prices?sort=date:desc&q=code:FPT&size=180): tối đa 180 phiên. Server lưu kết quả lịch sử 5 phút, Client giữ lịch sử mã đã xem trong phiên kết nối và thay bản ghi ngày hiện tại bằng bảng mới nhất. Không cộng khối lượng lặp. Dữ liệu tuần/tháng biên có thể thiếu phiên. Ngắt rồi nối lại để nạp lại toàn bộ lịch sử.
+- Nếu lỗi sau khi đã tải bảng, Server giữ bảng hợp lệ cuối, gắn `stale=true` và thử lại ở vòng sau. Client hiển thị **Dùng giá cũ**. Nếu lỗi riêng lịch sử, vẫn xem được phiên cuối. `stale=false` chỉ xác nhận lần đọc API thành công; kiểm tra thời gian từng mã để biết độ mới.
 
-Mỗi bản tin là một đối tượng JSON UTF-8 kết thúc bằng LF. Cổng TCP mặc định 9070, có thể đổi từ 1 đến 65535. Ví dụ phiên một mã:
+## Tổ chức mã trong Code/
 
-```jsonl
-{"type":"subscribe","version":1}
-{"type":"snapshot","seq":40,"ts":1780000000000,"rows":[{"symbol":"FPT","price":80200,"change":0,"volume":200}],"trail":[[1780000000000,"4","2"]]}
-{"type":"update","seq":41,"ts":1780000000500,"rows":[{"symbol":"FPT","price":80500,"change":300,"volume":500}]}
+| Tệp | Trách nhiệm |
+|---|---|
+| `market_data.py` | HTTPS, giới hạn phản hồi, xác thực và quy đổi đơn vị |
+| `server.py` | Điều phối asyncio: tải nguồn, phát TCP, bộ nhớ đệm lịch sử, hàng đợi riêng từng Client |
+| `protocol.py` | Kiểm tra yêu cầu, khung JSON và thứ tự bản tin |
+| `feed.py` | Luồng đọc bảng và truy vấn lịch sử qua TCP riêng, không gọi HTTP từ Client |
+| `candles.py` | Gom nến theo ngày, tuần, tháng ở giờ Việt Nam |
+| `client.py`, `desktop.py`, `charts.py` | Giao diện Client, điều khiển Server và vẽ biểu đồ Tkinter |
+| `check.py` | Kiểm thử TCP, giao diện, lỗi nguồn, lịch sử và hai mức tải |
+
+## TCP v2
+
+Mỗi khung là một JSON UTF-8 kết thúc bằng LF. Yêu cầu tối đa 512 byte trước LF, phản hồi tối đa 64 KiB. Mỗi socket nhận đúng một yêu cầu. Kết nối bảng gửi `{"type":"subscribe","version":2}` rồi nhận `snapshot` và các `update` có `seq` liên tiếp. Ví dụ một dòng dữ liệu đã đo:
+
+```json
+{"symbol":"FPT","price":44800,"change":-2300,"volume":7757800,"ts":1798444149000,"open":47200,"high":47450,"low":44750}
 ```
 
-- Ví dụ rút gọn còn một nhịp. `trail` trong snapshot chứa tối đa 96 bộ `[ts, moves, lots]` từ cũ tới mới. Ký tự thứ i trong từng chuỗi ứng với dòng thứ i: thay đổi = (moves[i] − 4) × 100 đồng, khối lượng = lots[i] × 100 cổ phiếu. Client lần ngược từ giá mới nhất để dựng lịch sử, giữ snapshot trong giới hạn 64 KiB.
-- Client gửi đúng một yêu cầu subscribe (tối đa 512 byte trước LF). Server kiểm tra phiên bản và cấu trúc; lỗi trả về dạng `{"type":"error","code":"invalid_json"}` rồi đóng kết nối.
-- Snapshot ban đầu mang số `seq` hiện tại của Server. Mỗi lần phát tăng 1; `ts` là thời gian Unix mili giây dùng chung cho tất cả dòng. Mỗi update chứa toàn bộ bảng nên GUI có thể bỏ qua lần vẽ cũ khi quá tải. Thay đổi cấu hình tạo snapshot mới.
-- Client kiểm tra cấu trúc, thứ tự, tính duy nhất của mã, giá và khung hoàn tất (tối đa 64 KiB). Timeout kết nối, đọc socket Client, bắt tay và chờ ghi Server là 6 giây. Luồng giá duy trì phiên, TCP EOF kết thúc phiên. Hàng đợi Server đầy 8 bản tin thì ngắt riêng Client chậm.
+Khung có `type`, `seq`, `ts` (giờ Server tạo khung), `fetched` (giờ lấy bảng thành công), `stale`, `rows`. `rows[i].ts` là ngày giờ giá do nguồn ghi. Các thời điểm dùng Unix ms. Socket lịch sử gửi `{"type":"history","version":2,"symbol":"FPT"}`, nhận một khung `history` với `rows` tăng dần thời gian rồi đóng. Server chỉ chấp nhận mã đang phát. Lỗi dạng `{"type":"error","code":"invalid_json"}`.
 
-## Kiểm thử
+Đọc bảng và bắt tay có timeout 6 s, lịch sử Client chờ tối đa 16 s, socket HTTPS 10 s. Mỗi Client có hàng đợi 8 khung. Khi đầy, Server ngắt riêng kết nối chậm. GUI kiểm tra trạng thái khoảng 80 ms/lần và chỉ dựng lại bảng khi dữ liệu hoặc lựa chọn thay đổi. Đóng TCP để kết thúc.
 
-Chạy `py -3 Code/check.py` từ thư mục gốc trong phiên có màn hình. Không chạy với `-O`. Kiểm thử tạo Server riêng dùng cổng tạm, kiểm tra snapshot, đồng bộ, ngắt đột ngột, dữ liệu lỗi, GUI, đổi cấu hình và đo hai tải trên loopback. Kết quả mới ghi đè `Extra/results.json` khi toàn bộ kiểm tra đạt. Excel và báo cáo lưu số liệu tại lần nộp.
+## Kiểm thử và phép đo
 
-Mỗi tải đo khoảng 10 giây với các Client TCP không vẽ GUI: 3 Client × 12 mã × 2 Hz và 12 Client × 200 mã × 20 Hz. Tính tổng số update và tổng byte JSON gồm LF chia cho thời lượng dài nhất, không tính snapshot hay header TCP/IP. Một bảng gửi tới 3 Client là 3 bản tin. Xem kết quả, cấu hình máy và liên kết minh chứng trong Excel.
+Chạy `py -3 Code/check.py` từ thư mục gốc với màn hình và Internet. Chương trình tạo Server trên cổng tạm, dùng giá thật cho cả hai tải, mô phỏng riêng lỗi mất nguồn để kiểm tra cờ giá cũ. Ghi đè `Extra/results.json` sau khi đạt tất cả kiểm tra.
 
-## Phạm vi và nhóm
+| Client TCP | Mã | Hz | Số update | Giây | Tin/s | KiB/s | Lỗi |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 12 | 2 | 63 | 10.488 | 6.01 | 8.98 | 0 |
+| 12 | 200 | 20 | 2407 | 10.063 | 239.2 | 5371.15 | 0 |
 
-Giá và khối lượng sinh ngẫu nhiên, không giao dịch hoặc lấy dữ liệu sàn. Chỉ dùng ở máy cá nhân hoặc LAN tin cậy, chưa có TLS, đăng nhập, lưu lịch sử lâu dài hay tự động nối lại. Kiểm thử tải ngắn trên cùng máy không xác định sức chứa tối đa hoặc độ trễ Internet.
+Đo trên loopback Windows 11, i5-11400H, 12 luồng, RAM 15,8 GiB, Python 3.14.10. Đồng bộ Client sau snapshot; mỗi Client đọc tối thiểu 10 s. Tổng số update và byte JSON gồm LF chia cho thời lượng dài nhất. Không tính HTTP, snapshot, header TCP/IP hoặc chi phí vẽ GUI. Một bảng gửi cho 3 Client tính là 3 tin. Đây là thông lượng mạng ứng dụng, không phải tốc độ giao dịch của sàn.
 
-**Thành viên:** nhóm cần bổ sung họ tên, MSSV và phân công thực tế trước khi nộp. Các hạng mục: Server và protocol, Client và GUI, kiểm thử, báo cáo và demo.
+**Phạm vi:** demo LAN, chưa có xác thực/TLS trên TCP, giao dịch hoặc tự nối lại. Phụ thuộc tính sẵn có, quyền sử dụng và lịch xuất bản của VNDIRECT. Kiểm thử ngắn không xác định sức chứa cực đại.
+
+**Thành viên:** chờ nhóm xác nhận họ tên, MSSV và phân công thực tế (Server, Client, kiểm thử, tài liệu và demo).

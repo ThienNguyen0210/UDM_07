@@ -18,7 +18,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from client import Board
-from charts import aggregate, seed
+from candles import aggregate
+from feed import request_history
 from protocol import HOST, HELLO, LIMIT, TIMEOUT, decode, encode
 from server import Market
 
@@ -34,7 +35,7 @@ def server(count, hz):
            '--port', str(port), '--count', str(count), '--hz', str(hz)]
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as proc:
         try:
-            assert proc.stdout.readline().startswith('LISTEN'), 'Server not ready'
+            assert any(line.startswith('LISTEN') for line in proc.stdout), 'Server not ready'
             yield port, proc
         finally:
             if proc.poll() is None:
@@ -49,24 +50,15 @@ def connection(port, request=HELLO):
         yield f
 
 
-def chart_checks():
-    bars = aggregate([(1000, 10500, 500, 200), (1400, 9800, -700, 300),
-                      (1600, 10200, 400, 100), (2000, 10100, -100, 200)], 1)
-    assert bars == [(1000, 10000, 10500, 9800, 10200, 600), (2000, 10200, 10200, 10100, 10100, 200)]
-    market = Market(200, 30)
-    raw = market.frame('snapshot')
-    snap = decode(raw)
-    before = seed(snap)
-    assert len(before['FPT']) == 96 and len(raw) <= LIMIT
-    market.publish('update')
-    after = seed(decode(market.frame('snapshot')))
-    assert all(list(before[k])[1:] == list(after[k])[:-1] for k in before)
-    snap['trail'][0][2] = '0' * 200
-    try:
-        decode(encode(snap))
-    except ValueError:
-        return dict(ohlcv=bars, symbols=len(before), ticks=len(before['FPT']), snapshot_bytes=len(raw), bad_trail_rejected=True)
-    raise AssertionError('Invalid history accepted')
+def chart_checks(port, row):
+    history = request_history((HOST, port), row['symbol'])
+    daily = aggregate(history, row, '1D')
+    weekly = aggregate(history, row, '1W')
+    assert len(daily) > 25 and len(weekly) < len(daily)
+    assert daily[-1].close == row['price'] and daily[-1].volume == row['volume']
+    assert sum(b.volume for b in weekly) == sum(b.volume for b in daily)
+    assert aggregate(history + [row], row, '1D') == daily
+    return dict(days=len(daily), weeks=len(weekly), latest=daily[-1], repeated_volume=False)
 
 
 def functional():
@@ -81,7 +73,7 @@ def functional():
             while prev['seq'] < target:
                 msg = decode(c.readline(), prev['seq'])
                 assert msg['type'] == 'update' and len(msg['rows']) == 12
-                assert all(a['price'] + b['change'] == b['price'] for a, b in zip(prev['rows'], msg['rows']))
+                assert all(r['price'] - r['change'] > 0 and r['ts'] > 0 for r in msg['rows'])
                 prev = msg
             updates.append(prev)
         assert updates[0] == updates[1] == updates[2]
@@ -94,8 +86,8 @@ def functional():
         assert survivors[0] == survivors[1] == survivors[2] and proc.poll() is None
         yield 'drop', {'survivors_checked': len(survivors), 'next_seq': survivors[0]['seq']}
         codes = []
-        for invalid, code in [(b'bad\n', 'invalid_json'), (b'{}\n', 'expected_subscribe_v1'),
-                              (b'{"type":"subscribe","version":true}\n', 'expected_subscribe_v1'),
+        for invalid, code in [(b'bad\n', 'invalid_json'), (b'{}\n', 'expected_version_2'),
+                              (b'{"type":"subscribe","version":true}\n', 'expected_version_2'),
                               (b'x' * 514 + b'\n', 'request_too_long')]:
             with connection(port, invalid) as f:
                 assert json.loads(f.readline()) == {'type': 'error', 'code': code}
@@ -110,12 +102,13 @@ def functional():
                 rejected += 1
         assert rejected == 3
         yield 'frames', {'invalid_frames_rejected': rejected}
+        yield 'history', chart_checks(port, snaps[0]['rows'][0])
         window = Board(HOST, port)
         errors = []
         window.report_callback_exception = lambda typ, exc, tb: errors.append(exc)
         try:
             def wait_for(predicate):
-                end = time.monotonic() + 6
+                end = time.monotonic() + 20
                 while not predicate():
                     window.update()
                     assert not errors, errors
@@ -124,8 +117,9 @@ def functional():
             wait_for(lambda: 'update' in window.footer.cget('text'))
             assert len(window.table.get_children()) == 12
             yield 'gui', {'rows': 12, 'footer': window.footer.cget('text')}
-            assert len(window.ticks) >= 96 and len(window.chart.find_all()) > 30
-            window.interval(0)
+            wait_for(lambda: len(window.history) > 25)
+            assert len(window.chart.find_all()) > 30
+            window.interval('1W')
             window.toggle_mode()
             window.chart.zoom(-10)
             window.query.set('vcb')
@@ -135,6 +129,7 @@ def functional():
             window.table.event_generate('<Button-1>', x=x+width//2, y=y+height//2)
             window.update()
             assert window.symbol == 'VCB' and window.chart.bars[-1].close == window.rows['VCB']['price']
+            wait_for(lambda: len(window.history) > 25)
             window.switch_view()
             window.query.set('')
             window.update()
@@ -156,7 +151,14 @@ def functional():
 
 async def reconfigure():
     market = Market(5, 1, lambda msg: None)
+    await market.refresh_board()
+    assert len(decode(market.frame('snapshot'))['rows']) == 5
     srv = await asyncio.start_server(market.session, HOST, 0, limit=512)
+    with patch('server.fetch_board', side_effect=OSError('offline')):
+        baseline = market.frame('snapshot')
+        await market.refresh_board()
+        stale = decode(market.frame('snapshot'))
+        assert stale['stale'] and stale['rows'] == decode(baseline)['rows']
     async with srv:
         reader, writer = await asyncio.open_connection(HOST, srv.sockets[0].getsockname()[1])
         ticks = asyncio.create_task(market.ticks())
@@ -170,7 +172,7 @@ async def reconfigure():
             msg = decode(await reader.readline(), second['seq'])
             elapsed = time.monotonic() - start
             assert msg['type'] == 'update' and elapsed < .6
-            return {'symbols': '5 -> 20', 'hz': '1 -> 10', 'next_update_ms': round(elapsed*1000, 2)}
+            return {'stale_marked': True, 'symbols': '5 -> 20', 'hz': '1 -> 10', 'next_update_ms': round(elapsed*1000, 2)}
         finally:
             writer.close()
             await writer.wait_closed()
@@ -184,14 +186,16 @@ def load(n, count, hz, seconds=10):
 
         def receive(_):
             with connection(port) as f:
-                seq = decode(f.readline())['seq']
+                first = decode(f.readline())
+                seq = first['seq']
+                assert len(first['rows']) == count and not first['stale']
                 barrier.wait()
                 start = time.monotonic()
                 sizes = []
                 while time.monotonic() - start < seconds:
                     line = f.readline(LIMIT + 1)
                     msg = decode(line, seq)
-                    assert len(msg['rows']) == count and msg['type'] == 'update'
+                    assert len(msg['rows']) == count and msg['type'] == 'update' and not msg['stale']
                     seq = msg['seq']
                     sizes.append(len(line))
                 return len(sizes), sum(sizes), time.monotonic() - start
@@ -213,12 +217,11 @@ if __name__ == '__main__':
     results = {'when': datetime.now().astimezone().isoformat(timespec='seconds'),
                'system': platform.platform(), 'python': platform.python_version(),
                'logical_cpu': os.cpu_count(), 'cpu': platform.processor()}
-    results['history'] = chart_checks()
     for name, evidence in functional():
         results[name] = evidence
         print('PASS', name)
     gc.collect()  # Release Tcl objects on the GUI thread before starting load workers.
-    results['config'] = asyncio.run(asyncio.wait_for(reconfigure(), timeout=6))
+    results['config'] = asyncio.run(asyncio.wait_for(reconfigure(), timeout=35))
     for name, params in [('normal', (3, 12, 2)), ('stress', (12, 200, 20))]:
         results[name] = load(*params)
         print('PASS', name, results[name])
