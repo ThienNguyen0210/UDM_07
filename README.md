@@ -8,6 +8,8 @@ Server lấy dữ liệu cổ phiếu thật từ **VNDIRECT** qua HTTPS, chuẩ
 
 ## Chạy demo
 
+**Đồng hồ TCP trên Server** hiển thị số Client, tin/s và KiB/s mỗi giây. Bộ đếm cộng từng bản sao snapshot và update sau khi ghi vào luồng TCP và chờ `drain()`, gồm LF, không tính gói lịch sử. Đây là số liệu phía gửi; bảng kiểm thử bên dưới chỉ đếm update ở phía nhận.
+
 Cần Python 3.10+ có Tkinter và Internet trên Server. Không cần cài thư viện ngoài. Tại thư mục gốc, bấm **Demo.bat** hoặc chạy `py -3 Code/server.py --demo`.
 
 1. Đợi Server tải bảng thật. Ba Client tự mở thành ba tiến trình riêng. Bấm **Bảng giá** để xem mã, giá, thay đổi, %, khối lượng và ngày giờ nguồn (UTC+7). So sánh cùng số bản tin giữa các Client.

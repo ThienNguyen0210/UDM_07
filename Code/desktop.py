@@ -75,6 +75,9 @@ class Control(Window):
         self.toggle = self.button('Bật', self.start)
         self.apply = self.button('Áp dụng', self.configure_market, GOLD)
         self.apply.config(state='disabled')
+        self.rates = self.label(self, 'TCP  /  Chưa có mẫu đo', GOLD, 10, 'bold')
+        self.rates.pack(fill='x', anchor='w', pady=(0, 8))
+        self.rates.config(anchor='w')
         self.console = tk.Text(self, bg=PANEL, fg=TEXT, relief='flat', font=('Consolas', 10),
                                state='disabled', padx=10, pady=8, wrap='word')
         self.console.pack(fill='both', expand=True)
@@ -139,6 +142,7 @@ class Control(Window):
             event = self.events.get()
             if event is None:
                 self.market = None
+                self.rates.config(text='TCP  /  Đã dừng đo')
                 if self.closing:
                     return self.destroy()
                 self.toggle.config(text='Bật', command=self.start, state='normal', bg=MINT)
@@ -149,6 +153,9 @@ class Control(Window):
             if isinstance(event, Exception):
                 self.error(event)
                 continue
+            if event.startswith('RATE '):
+                self.rates.config(text='TCP  /  ' + event[5:])
+                continue
             self.console.config(state='normal')
             self.console.insert('end', time.strftime('%H:%M:%S  ') + event + '\n')
             if int(self.console.index('end-1c').split('.')[0]) > 300:
@@ -156,6 +163,7 @@ class Control(Window):
             self.console.see('end')
             self.console.config(state='disabled')
             if event.startswith('LISTEN'):
+                self.rates.config(text='TCP  /  Đang đo…')
                 if self.closing:
                     self.stop()
                     continue

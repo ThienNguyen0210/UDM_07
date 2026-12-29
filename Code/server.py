@@ -5,6 +5,7 @@ import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 import sys
+import time
 
 from market_data import POLL_SECONDS, fetch_board, fetch_history
 from protocol import HOST, PORT, TIMEOUT, MAX_SYMBOLS, encode, now_ms, parse_request
@@ -26,6 +27,8 @@ class Market:
         self.stale = True
         self.history_cache = {}
         self.history_lock = asyncio.Lock()
+        self.sent_frames = self.sent_bytes = 0
+        self.measure_since = time.monotonic()
         self.clients = {}
         self.connections = set()
         self.stop = asyncio.Event()
@@ -110,8 +113,26 @@ class Market:
 
     async def send(self, writer, queue):
         while True:
-            writer.write(await queue.get())
+            packet = await queue.get()
+            writer.write(packet)
             await asyncio.wait_for(writer.drain(), TIMEOUT)
+            self.sent_frames += 1
+            self.sent_bytes += len(packet)
+
+    def sample_rates(self):
+        now = time.monotonic()
+        elapsed = now - self.measure_since
+        if elapsed < 1:
+            return
+        self.notify(f'RATE {self.sent_frames/elapsed:.2f} tin/s   |   '
+                    f'{self.sent_bytes/1024/elapsed:,.2f} KiB/s   |   {len(self.clients)} Client')
+        self.measure_since = now
+        self.sent_frames = self.sent_bytes = 0
+
+    async def rates(self):
+        while True:
+            await asyncio.sleep(1)
+            self.sample_rates()
 
     async def session(self, reader, writer):
         peer = writer.get_extra_info('peername')
@@ -176,11 +197,13 @@ class Market:
         self.log(f'LISTEN {host}:{server.sockets[0].getsockname()[1]} symbols={self.count} hz={self.hz}')
         ticks = asyncio.create_task(self.ticks())
         poll = asyncio.create_task(self.poll())
+        self.measure_since = time.monotonic()
+        meter = asyncio.create_task(self.rates())
         try:
             await self.stop.wait()
         finally:
             server.close()
-            tasks = [ticks, poll, *self.connections]
+            tasks = [ticks, poll, meter, *self.connections]
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
