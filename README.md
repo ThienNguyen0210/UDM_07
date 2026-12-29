@@ -6,6 +6,12 @@ Server lấy dữ liệu cổ phiếu thật từ **VNDIRECT** qua HTTPS, chuẩ
 
 ![Biểu đồ FPT theo ngày và bảng giá](Extra/market.png)
 
+## Cài trên Windows 10/11 x64
+
+Mở **MarketPulse-Setup.exe** rồi chọn Install. Trình cài tạo shortcut **Market Pulse** trên Desktop và hai mục trong Start Menu: ứng dụng, Demo. Không cần cài Python trên máy người dùng. Gỡ bằng Settings → Apps → Installed apps. Dữ liệu người dùng, nhật ký và Watchlist nằm ở `%LOCALAPPDATA%\MarketPulse`.
+
+Để tự build, dùng Python 3.14 x64 trong môi trường ảo, chạy `py -m pip install -r Packaging/requirements.txt`, đặt biến `ISCC` tới `ISCC.exe` của Inno Setup 6 rồi chạy `py Packaging/build.py`. Kết quả: `dist/MarketPulse-Setup.exe`. Không commit thư mục build và dist.
+
 ## Mở ứng dụng một cửa sổ
 
 Chạy `py -3 Code/app.py` để vào thẳng bảng giá phóng to. Ứng dụng tự khởi động một tiến trình Server riêng trên cổng TCP cục bộ còn trống và đóng tiến trình đó khi thoát. Nút **Máy chủ** hiển thị địa chỉ, tốc độ và điều chỉnh 1–200 mã, 1–30 Hz. **File → Mở demo 3 Client** chạy bản demo độc lập. Nếu nguồn bị lỗi khi mở, bấm **Thử lại**.
