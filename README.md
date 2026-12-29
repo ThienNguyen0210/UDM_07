@@ -6,6 +6,10 @@ Server lấy dữ liệu cổ phiếu thật từ **VNDIRECT** qua HTTPS, chuẩ
 
 ![Biểu đồ FPT theo ngày và bảng giá](Extra/market.png)
 
+## Thanh menu desktop
+
+**File · Edit · Selection · View · Window · Help** — tìm mã bằng `Ctrl+F`, chuyển mã bằng `Alt+↑/↓`, đánh dấu bằng `Ctrl+D`, đổi bảng/biểu đồ bằng `Ctrl+B`, xuất CSV bằng `Ctrl+S`. `F11` bật toàn màn hình, `Esc` thoát toàn màn hình. `Ctrl+K` mở cấu hình TCP.
+
 ## Chạy demo
 
 **Đồng hồ TCP trên Server** hiển thị số Client, tin/s và KiB/s mỗi giây. Bộ đếm cộng từng bản sao snapshot và update sau khi ghi vào luồng TCP và chờ `drain()`, gồm LF, không tính gói lịch sử. Đây là số liệu phía gửi; bảng kiểm thử bên dưới chỉ đếm update ở phía nhận.

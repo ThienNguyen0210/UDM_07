@@ -11,6 +11,7 @@ from candles import aggregate, local_time
 from charts import Chart, GRID
 from feed import Feed
 from watchlist import Watchlist
+from navigation import Navigation
 from protocol import HOST, PORT
 
 
@@ -93,8 +94,9 @@ class Board(tk.Tk):
         self.star = self.button(search, '☆', self.filter_stars, 'right')
         self.label(search, 'Tìm', MUTED, 9).pack(side='left', padx=3)
         self.query = tk.StringVar()
-        tk.Entry(search, textvariable=self.query, width=8, relief='flat', bg=GRID, fg=TEXT,
-                 insertbackground=GOLD, font=('Consolas', 10)).pack(fill='x', expand=True, ipady=4)
+        self.search_box = tk.Entry(search, textvariable=self.query, width=8, relief='flat', bg=GRID,
+                                   fg=TEXT, insertbackground=GOLD, font=('Consolas', 10))
+        self.search_box.pack(fill='x', expand=True, ipady=4)
         self.query.trace_add('write', lambda *_: self.refresh_table())
         style = ttk.Style(self)
         style.theme_use('clam')
@@ -122,6 +124,8 @@ class Board(tk.Tk):
         self.table.pack(fill='both', expand=True)
         self.table.bind('<Button-1>', self.pick)
         self.table.bind('<Double-Button-1>', self.open_chart)
+        self.nav = Navigation(self)
+        self.nav.pack(fill='x', before=header)
         self.bind('<Configure>', self.resize)
         self.protocol('WM_DELETE_WINDOW', self.close)
         self.after(40, self.refresh)
@@ -223,18 +227,24 @@ class Board(tk.Tk):
         if not key:
             return
         if self.table.identify_column(event.x) == '#1':
-            self.favorites.symmetric_difference_update({key})
-            if self.saved:
-                try:
-                    self.watchlist.set_star(key, key in self.favorites)
-                except (OSError, sqlite3.Error):
-                    self.saved = False
-            self.refresh_table()
+            self.toggle_star(key)
         else:
-            self.symbol = key
-            self.dirty = True
-            self.paint()
+            self.select_symbol(key)
         return 'break'
+
+    def select_symbol(self, key):
+        self.symbol = key
+        self.dirty = True
+        self.paint()
+
+    def toggle_star(self, key):
+        self.favorites.symmetric_difference_update({key})
+        if self.saved:
+            try:
+                self.watchlist.set_star(key, key in self.favorites)
+            except (OSError, sqlite3.Error):
+                self.saved = False
+        self.refresh_table()
 
     def open_chart(self, event):
         if self.full_table and self.table.identify_row(event.y) and self.table.identify_column(event.x) != '#1':
