@@ -6,6 +6,10 @@ Server lấy dữ liệu cổ phiếu thật từ **VNDIRECT** qua HTTPS, chuẩ
 
 ![Biểu đồ FPT theo ngày và bảng giá](Extra/market.png)
 
+## Mở ứng dụng một cửa sổ
+
+Chạy `py -3 Code/app.py` để vào thẳng bảng giá phóng to. Ứng dụng tự khởi động một tiến trình Server riêng trên cổng TCP cục bộ còn trống và đóng tiến trình đó khi thoát. Nút **Máy chủ** hiển thị địa chỉ, tốc độ và điều chỉnh 1–200 mã, 1–30 Hz. **File → Mở demo 3 Client** chạy bản demo độc lập. Nếu nguồn bị lỗi khi mở, bấm **Thử lại**.
+
 ## Thanh menu desktop
 
 **File · Edit · Selection · View · Window · Help** — tìm mã bằng `Ctrl+F`, chuyển mã bằng `Alt+↑/↓`, đánh dấu bằng `Ctrl+D`, đổi bảng/biểu đồ bằng `Ctrl+B`, xuất CSV bằng `Ctrl+S`. `F11` bật toàn màn hình, `Esc` thoát toàn màn hình. `Ctrl+K` mở cấu hình TCP.

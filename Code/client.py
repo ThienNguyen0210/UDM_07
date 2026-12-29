@@ -16,7 +16,7 @@ from protocol import HOST, PORT
 
 
 class Board(tk.Tk):
-    def __init__(self, host=HOST, port=PORT, tile=None):
+    def __init__(self, host=HOST, port=PORT, tile=None, *, autoconnect=True):
         super().__init__()
         self.title('Market Pulse   /   Thị trường' + (f'   •   {tile}' if tile else ''))
         self.configure(bg=BG)
@@ -129,7 +129,8 @@ class Board(tk.Tk):
         self.bind('<Configure>', self.resize)
         self.protocol('WM_DELETE_WINDOW', self.close)
         self.after(40, self.refresh)
-        self.connect()
+        if autoconnect:
+            self.connect()
 
     def label(self, parent, text, color, size, weight='normal'):
         return tk.Label(parent, text=text, bg=parent['bg'], fg=color, font=('Segoe UI', size, weight))

@@ -2,6 +2,7 @@ import argparse
 import asyncio
 from http.client import HTTPException
 import logging
+import os
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 import sys
@@ -212,8 +213,13 @@ class Market:
 
 
 def setup_log():
+    path = Path(__file__).with_name('server.log')
+    if getattr(sys, 'frozen', False):
+        folder = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'MarketPulse'
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f'server-{os.getpid()}.log'
     logging.basicConfig(format='%(asctime)s %(message)s', level=logging.INFO,
-                        handlers=[RotatingFileHandler(Path(__file__).with_name('server.log'),
+                        handlers=[RotatingFileHandler(path,
                                   maxBytes=2_000_000, backupCount=2, encoding='utf-8')])
 
 

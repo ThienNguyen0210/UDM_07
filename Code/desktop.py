@@ -173,7 +173,8 @@ class Control(Window):
                 if self.demo:
                     self.demo = False
                     for n in range(1, 4):
-                        subprocess.Popen([sys.executable, str(Path(__file__).with_name('client.py')),
+                        client = '--client' if getattr(sys, 'frozen', False) else str(Path(__file__).with_name('client.py'))
+                        subprocess.Popen([sys.executable, client,
                                           '--host', '127.0.0.1' if self.address == '0.0.0.0' else self.address,
                                           '--port', str(self.number), '--tile', str(n)])
             if event.startswith(('LISTEN', 'CONFIG')):
