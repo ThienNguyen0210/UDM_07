@@ -21,6 +21,8 @@ Cần Python 3.10+ có Tkinter và Internet trên Server. Không cần cài thư
 
 ### Mạng LAN tin cậy
 
+**Danh sách yêu thích:** bấm ☆ trên dòng để lưu hoặc bỏ mã. Bấm ☆ cạnh ô tìm kiếm để lọc. Các cửa sổ demo 1, 2, 3 có danh sách riêng, Client mở độc lập dùng danh sách chung. Chạy lại để nạp từ `%LOCALAPPDATA%/MarketPulse/watchlists.sqlite3`. Nếu không thể ghi, ứng dụng báo “Chỉ phiên này”.
+
 ```powershell
 # Máy chủ: bỏ --headless nếu cần giao diện điều khiển
 py -3 Code/server.py --host 0.0.0.0 --port 9070 --count 30 --hz 5 --headless

@@ -1,5 +1,6 @@
 import argparse
 import csv
+import sqlite3
 import tkinter as tk
 from tkinter import filedialog
 import time
@@ -9,6 +10,7 @@ from desktop import BG, GOLD, MINT, MUTED, PANEL, RED, TEXT
 from candles import aggregate, local_time
 from charts import Chart, GRID
 from feed import Feed
+from watchlist import Watchlist
 from protocol import HOST, PORT
 
 
@@ -24,7 +26,14 @@ class Board(tk.Tk):
             self.geometry(f'{w-18}x{h-42}+{tile%2*w}+{tile//2*h}')
         else:
             self.geometry(f'{min(1340,w-50)}x{min(790,h-110)}')
-        self.symbol, self.period, self.favorites = '', '1D', set()
+        self.symbol, self.period = '', '1D'
+        self.watchlist = Watchlist(tile or 0)
+        try:
+            self.favorites = self.watchlist.load()
+            self.saved = True
+        except (OSError, sqlite3.Error):
+            self.favorites = set()
+            self.saved = False
         self.last_data = None
         self.history_error = False
         self.sort, self.desc = None, False
@@ -214,6 +223,11 @@ class Board(tk.Tk):
             return
         if self.table.identify_column(event.x) == '#1':
             self.favorites.symmetric_difference_update({key})
+            if self.saved:
+                try:
+                    self.watchlist.set_star(key, key in self.favorites)
+                except (OSError, sqlite3.Error):
+                    self.saved = False
             self.refresh_table()
         else:
             self.symbol = key
@@ -315,7 +329,8 @@ class Board(tk.Tk):
             self.table.selection_set(self.symbol)
         up = sum(r['change'] > 0 for r in self.rows.values())
         down = sum(r['change'] < 0 for r in self.rows.values())
-        self.breadth.config(text=f'▲ {up}     ━ {len(self.rows)-up-down}     ▼ {down}')
+        stars = f'★ {len(self.favorites)}' if self.saved else '★ Chỉ phiên này'
+        self.breadth.config(text=f'▲ {up}   ━ {len(self.rows)-up-down}   ▼ {down}    {stars}')
 
     def replot(self):
         if self.symbol not in self.rows:
