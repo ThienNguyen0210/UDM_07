@@ -17,6 +17,13 @@ class Chart(tk.Canvas):
         self.bars = []
         self.pointer = None
         self.mode, self.ma, self.limit = 'Nến', True, 72
+        self.offset = 0
+        self.drag_origin = None
+        self.bind('<ButtonPress-1>', self.begin_drag)
+        self.bind('<B1-Motion>', self.drag)
+        self.bind('<ButtonRelease-1>', self.end_drag)
+        self.bind('<Double-Button-1>', self.latest)
+        self.bind('<Home>', self.latest)
         self.bind('<Configure>', lambda _: self.draw())
         self.bind('<MouseWheel>', lambda e: self.zoom(-10 if e.delta > 0 else 10))
         self.bind('<Motion>', self.hover)
@@ -24,6 +31,32 @@ class Chart(tk.Canvas):
 
     def zoom(self, amount):
         self.limit = min(200, max(12, self.limit + amount))
+        self.draw()
+
+    def begin_drag(self, event):
+        if self.bars and hasattr(self, 'step'):
+            self.focus_set()
+            self.drag_origin = event.x, self.offset, self.step
+            self.configure(cursor='fleur')
+
+    def drag(self, event):
+        if not self.drag_origin:
+            return
+        x, offset, step = self.drag_origin
+        new_offset = max(0, offset + round((event.x-x)/step))
+        if self.offset != new_offset:
+            self.offset = new_offset
+            self.pointer = None
+            self.draw()
+
+    def end_drag(self, event=None):
+        self.drag_origin = None
+        self.configure(cursor='')
+
+    def latest(self, event=None):
+        self.end_drag()
+        self.offset = 0
+        self.pointer = None
         self.draw()
 
     def text(self, x, y, label, color=MUTED, anchor='w', size=9, tag='plot'):
@@ -36,6 +69,7 @@ class Chart(tk.Canvas):
         if w < 150 or h < 90:
             return
         if not self.bars:
+            self.offset = 0
             self.text(w/2, h/2, 'Chưa có dữ liệu', anchor='center')
             return
         compact = h < 260 or w < 520
@@ -44,8 +78,10 @@ class Chart(tk.Canvas):
         self.bottom = bottom = h - 21
         base = bottom - max(18, (bottom-top)*.22)
         count = min(self.limit, max(1, int(right//4)))
-        self.visible = bars = self.bars[-count:]
-        offset = len(self.bars) - len(bars)
+        self.offset = min(self.offset, max(0, len(self.bars)-count))
+        end = len(self.bars)-self.offset
+        offset = max(0, end-count)
+        self.visible = bars = self.bars[offset:end]
         self.step = step = (right-12)/max(12, len(bars))
         self.x0 = right-6-(len(bars)-.5)*step
         xs = [self.x0 + i*step for i in range(len(bars))]
@@ -54,7 +90,7 @@ class Chart(tk.Canvas):
         if self.ma:
             for period, color in [(7, GOLD), (25, PURPLE)]:
                 series = [(xs[i-offset], sum(b.close for b in self.bars[i-period+1:i+1])/period)
-                          for i in range(max(offset, period-1), len(self.bars))]
+                          for i in range(max(offset, period-1), end)]
                 if series:
                     low = min(low, min(p for _, p in series))
                     high = max(high, max(p for _, p in series))
@@ -106,6 +142,12 @@ class Chart(tk.Canvas):
         if not compact:
             self.text(right+5, base+15, 'VOL')
             self.text(right+5, base+32, f'{peak:,}', TEXT, size=8)
+            if self.offset:
+                self.text(right, 32, f'−{self.offset} nến  ·  Home: về cuối', GOLD, 'e', 8)
+            elif w > 620:
+                self.text(right, 32, 'Kéo để xem lịch sử', MUTED, 'e', 8)
+        if self.offset:
+            self.text(w-5, 11, f'−{self.offset}', GOLD, 'e', 8)
         self.cursor_info()
 
     def hover(self, event):

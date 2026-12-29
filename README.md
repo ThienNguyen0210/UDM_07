@@ -34,6 +34,8 @@ Mặc định 127.0.0.1:9070. Có thể đổi cổng 1–65535. Kiểm tra tư�
 
 ## Hiểu đúng dữ liệu
 
+**Duyệt biểu đồ:** kéo nến sang phải để xem các phiên cũ, sang trái để xem phiên mới hơn. Lăn chuột để thu phóng. Số âm ở góc phải là số nến cách phiên mới nhất. Nhấp đúp biểu đồ hoặc nhấn Home sau khi bấm vào biểu đồ để trở lại cuối chuỗi. Giá ở đầu cửa sổ vẫn là báo giá mới nhất của nguồn.
+
 - [Bảng giá VNDIRECT](https://api-finfo.vndirect.com.vn/v4/stock_prices?sort=date:desc&q=floor:HOSE~type:STOCK&size=1000) cung cấp bản ghi theo phiên, có thể chậm hoặc chỉ cập nhật cuối ngày. Server kiểm tra lại nguồn sau mỗi 10 giây kể từ lần tải trước. **Hz là nhịp phát TCP**, không phải số giao dịch mới. Ngoài giờ, giá và giờ nguồn có thể đứng yên trong khi `seq` vẫn tăng. Không cam kết giá tick-by-tick.
 - Ưu tiên FPT, VCB, HPG và các mã trong `PRIORITY`, sau đó theo mã chữ cái. Danh sách ổn định trong phiên Server. `price = close × 1000`, `change = (close − basicPrice) × 1000`, `% = change / (price − change) × 100`, `volume = nmVolume` (khối lượng khớp lệnh phiên). Sử dụng giá chưa điều chỉnh.
 - [Ví dụ lịch sử FPT](https://api-finfo.vndirect.com.vn/v4/stock_prices?sort=date:desc&q=code:FPT&size=180): tối đa 180 phiên. Server lưu kết quả lịch sử 5 phút, Client giữ lịch sử mã đã xem trong phiên kết nối và thay bản ghi ngày hiện tại bằng bảng mới nhất. Không cộng khối lượng lặp. Dữ liệu tuần/tháng biên có thể thiếu phiên. Ngắt rồi nối lại để nạp lại toàn bộ lịch sử.

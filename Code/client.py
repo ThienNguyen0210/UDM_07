@@ -187,6 +187,7 @@ class Board(tk.Tk):
     def interval(self, period):
         self.intervals[self.period].config(bg=PANEL, fg=TEXT)
         self.period = period
+        self.chart.offset = 0
         self.intervals[period].config(bg=GRID, fg=GOLD)
         self.replot()
 
@@ -335,6 +336,9 @@ class Board(tk.Tk):
     def replot(self):
         if self.symbol not in self.rows:
             return
+        if getattr(self, 'chart_symbol', None) != self.symbol:
+            self.chart.offset = 0
+            self.chart_symbol = self.symbol
         self.chart.bars = aggregate(self.history, self.rows[self.symbol], self.period)
         if not self.full_table:
             self.chart.draw()
