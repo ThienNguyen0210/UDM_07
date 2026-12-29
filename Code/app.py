@@ -11,6 +11,7 @@ from client import Board
 from desktop import Control, GOLD, MINT, RED, PANEL, TEXT
 from protocol import HOST, PORT
 from server import Market, setup_log, validate
+from updates import UpdateManager
 
 
 def launch(*args):
@@ -70,6 +71,7 @@ class Workspace(Board):
         menu.insert_separator(2)
         self.nav.menus['Window'].add_command(label='Điều khiển máy chủ nội bộ', command=self.settings)
         self.button(self.nav, 'Máy chủ', self.settings, 'right').config(fg=GOLD)
+        self.updates = UpdateManager(self)
         self.start_local()
 
     def start_local(self):

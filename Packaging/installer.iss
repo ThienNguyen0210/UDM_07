@@ -32,3 +32,10 @@ Name: "{userprograms}\Market Pulse\Market Pulse"; Filename: "{app}\MarketPulse.e
 Name: "{userprograms}\Market Pulse\Market Pulse - Demo"; Filename: "{app}\MarketPulse.exe"; Parameters: "--demo"; WorkingDir: "{app}"
 [Run]
 Filename: "{app}\MarketPulse.exe"; Description: "Open Market Pulse"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\MarketPulse.exe"; Flags: nowait; Check: IsUpdate
+
+[Code]
+function IsUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:UPDATE|0}') = '1');
+end;

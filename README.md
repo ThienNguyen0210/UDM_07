@@ -6,6 +6,12 @@ Server lấy dữ liệu cổ phiếu thật từ **VNDIRECT** qua HTTPS, chuẩ
 
 ![Biểu đồ FPT theo ngày và bảng giá](Extra/market.png)
 
+## [Tải bộ cài Windows x64](https://github.com/ThienNguyen0210/UDM_07/releases/latest/download/MarketPulse-Setup.exe)
+
+Khi `Code/`, `Packaging/` hoặc workflow thay đổi trên `main`, [GitHub Actions](https://github.com/ThienNguyen0210/UDM_07/actions/workflows/windows-release.yml) kiểm thử, build và phát hành `v1.0.<số lần chạy>` lên GitHub Releases. Chỉ có bản phát hành thành công mới được thông báo. Có thể chạy thủ công bằng **Run workflow** trên `main`.
+
+Ứng dụng đã cài kiểm tra khi mở và mỗi 6 giờ; **Help → Kiểm tra cập nhật…** kiểm tra ngay. Khi bạn chọn đồng ý, ứng dụng tải bộ cài, đối chiếu kích thước và SHA-256 từ GitHub rồi cài lại và mở bản mới. Đóng cửa sổ demo trước khi cập nhật. Watchlist lưu riêng. Sửa mã cục bộ cần push lên `main` để phân phối cho máy đã cài.
+
 ## Cài trên Windows 10/11 x64
 
 Mở **MarketPulse-Setup.exe** rồi chọn Install. Trình cài tạo shortcut **Market Pulse** trên Desktop và hai mục trong Start Menu: ứng dụng, Demo. Không cần cài Python trên máy người dùng. Gỡ bằng Settings → Apps → Installed apps. Dữ liệu người dùng, nhật ký và Watchlist nằm ở `%LOCALAPPDATA%\MarketPulse`.

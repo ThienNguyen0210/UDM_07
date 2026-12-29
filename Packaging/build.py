@@ -35,9 +35,12 @@ def build(version):
     if not Path(compiler).is_file():
         sys.exit('Set ISCC to the path of the Inno Setup compiler (ISCC.exe)')
     logo = icon()
+    metadata = BUILD / 'version.txt'
+    metadata.write_text(version, encoding='ascii')
     subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--windowed',
                     '--onedir', '--log-level', 'WARN', '--name', 'MarketPulse', '--specpath', str(BUILD),
-                    '--icon', str(logo), '--add-data', f'{logo};.', str(ROOT/'Code/app.py')], check=True)
+                    '--icon', str(logo), '--add-data', f'{logo};.', '--add-data', f'{metadata};.',
+                    str(ROOT / 'Code/app.py')], check=True)
     subprocess.run([compiler, '/Qp', '/DAppVersion=' + version, 'Packaging/installer.iss'], check=True)
     print(ROOT / 'dist/MarketPulse-Setup.exe')
 
