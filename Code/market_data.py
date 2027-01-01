@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 from urllib.request import Request, urlopen
 
 from protocol import MAX_SYMBOLS, check_row
+from history_range import select_rows
 
 ICT = timezone(timedelta(hours=7))
 ENDPOINT = 'https://api-finfo.vndirect.com.vn/v4/stock_prices?sort=date:desc&'
@@ -79,3 +80,16 @@ def fetch_history(symbol):
     if not rows:
         raise ValueError('Không có lịch sử cho mã này')
     return sorted(rows, key=lambda row: row['ts'])
+
+
+def history_page(symbol, start, end, size):
+    query = f'q=code:{symbol}~date:gte:{start}~date:lte:{end}&size={size}&page=1'
+    records = request_prices(query)
+    rows = list(valid_rows(records))
+    if len(rows) != len(records):
+        raise ValueError('incomplete_history_page')
+    return rows
+
+
+def fetch_range(window):
+    return select_rows(window, history_page)

@@ -1,6 +1,10 @@
 """TCP readers. No GUI or HTTP work happens in this module."""
 import socket
+import json
+
 import threading
+
+from history_range import day
 
 from protocol import HELLO, LIMIT, TIMEOUT, decode, encode
 
@@ -10,6 +14,34 @@ def request_universe(address):
     with socket.create_connection(address, timeout=TIMEOUT) as sock, sock.makefile('rb') as stream:
         sock.sendall(encode(dict(type='universe', version=2)))
         return decode(stream.readline(LIMIT + 1))
+
+
+def read_range(stream, window):
+    rows = []
+    maximum = window.to_session - window.from_session + 1
+    while True:
+        line = stream.readline(LIMIT+1)
+        if not line or len(line) > LIMIT or not line.endswith(b'\n'):
+            raise EOFError('Chưa nhận đủ lịch sử')
+        obj = json.loads(line.decode('utf8'))
+        if isinstance(obj, dict) and obj.get('type') == 'history_end':
+            if (obj.get('symbol') != window.symbol or type(obj.get('count')) is not int
+                    or obj['count'] != len(rows)):
+                raise ValueError('Sai số phiên nhận được')
+            return rows
+        chunk = decode(line, history=window.symbol)
+        for row in chunk:
+            if (not window.contains(row) or len(rows) >= maximum
+                    or (rows and day(row) <= day(rows[-1]))):
+                raise ValueError('Sai phạm vi lịch sử')
+            rows.append(row)
+
+
+def request_range(address, window):
+    with socket.create_connection(address, timeout=TIMEOUT) as sock, sock.makefile('rb') as stream:
+        sock.settimeout(96)
+        sock.sendall(encode(window.request()))
+        return read_range(stream, window)
 
 
 def request_history(address, symbol):

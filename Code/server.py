@@ -8,7 +8,8 @@ from pathlib import Path
 import sys
 import time
 
-from market_data import POLL_SECONDS, fetch_board, fetch_history
+from market_data import POLL_SECONDS, fetch_board, fetch_history, fetch_range
+from history_range import Range
 from protocol import HOST, PORT, TIMEOUT, MAX_SYMBOLS, encode, now_ms, parse_request
 
 SOURCE_ERRORS = (ValueError, OSError, HTTPException, RecursionError)
@@ -28,6 +29,7 @@ class Market:
         self.stale = True
         self.history_cache = {}
         self.history_lock = asyncio.Lock()
+        self.range_slots = asyncio.Semaphore(2)
         self.sent_frames = self.sent_bytes = 0
         self.measure_since = time.monotonic()
         self.clients = {}
@@ -74,6 +76,24 @@ class Market:
             packet = encode(dict(type='history', rows=rows))
             self.history_cache[symbol] = now_ms(), packet
             return packet
+
+    async def send_range(self, writer, window):
+        if window.symbol not in {row['symbol'] for row in self.rows}:
+            raise ValueError('unknown_symbol')
+        async with self.range_slots:
+            try:
+                rows = await asyncio.to_thread(fetch_range, window)
+            except SOURCE_ERRORS as exc:
+                self.log(f'ERROR history_range {window.symbol} {exc}')
+                raise ValueError('history_unavailable') from exc
+        self.log(f'RANGE {window.symbol} {window.start_date}..{window.end_date} '
+                 f'sessions={window.from_session}:{window.to_session} rows={len(rows)}')
+        # Short frames keep the existing 64 KiB protocol limit. EOF alone never means success.
+        for i in range(0, len(rows), 180):
+            writer.write(encode(dict(type='history', rows=rows[i:i+180])))
+            await asyncio.wait_for(writer.drain(), TIMEOUT)
+        writer.write(encode(dict(type='history_end', symbol=window.symbol, count=len(rows))))
+        await asyncio.wait_for(writer.drain(), TIMEOUT)
 
     def frame(self, kind, *, all_symbols=False):
         rows = self.rows if all_symbols else self.rows[:self.count]
@@ -147,6 +167,9 @@ class Market:
             except ValueError:
                 raise ValueError('request_too_long') from None
             symbol = parse_request(line)
+            if isinstance(symbol, Range):
+                await asyncio.wait_for(self.send_range(writer, symbol), 90)
+                return
             if symbol:
                 if symbol == 'universe':
                     packet = self.frame('snapshot', all_symbols=True)

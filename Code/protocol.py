@@ -3,6 +3,8 @@ import json
 import re
 import time
 
+from history_range import Range
+
 HOST, PORT = '127.0.0.1', 9070
 TIMEOUT = 6
 LIMIT = 65536
@@ -25,6 +27,8 @@ def parse_request(line):
         raise ValueError('expected_version_2')
     if obj == {'type': 'subscribe', 'version': 2}:
         return None
+    if obj.get('type') == 'history_range':
+        return Range.parse({k:v for k,v in obj.items() if k not in ('type', 'version')})
     if obj == {'type': 'universe', 'version': 2}:
         return 'universe'
     if (set(obj) == {'type', 'version', 'symbol'} and obj['type'] == 'history'

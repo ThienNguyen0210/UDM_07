@@ -50,7 +50,11 @@ Chọn model Vilao hỗ trợ OpenAI **function calling**. Bật **Công cụ** 
 | Công cụ | Dữ liệu trả về |
 |---|---|
 | `market_snapshot` | Tất cả mã Server quản lý (tối đa 200), không phụ thuộc số mã đang hiển thị. Có thể lọc mã, xếp theo % biến động hoặc khối lượng, chọn top N. |
-| `stock_history` | Tối đa 180 phiên OHLCV của một mã có trong danh mục Server. |
+| `stock_history` | OHLCV theo khoảng ngày hoặc số thứ tự phiên của một mã trong danh mục Server. |
+
+**Tra cứu quá khứ:** bật Công cụ rồi hỏi “FPT từ 01/01/2019 đến 31/12/2019”, “so sánh VIC và VCB từ phiên 21 tới phiên 60 tính tới 31/12/2024” hoặc “HPG trong 500 phiên gần nhất”. Cả hai đầu đều được tính. Phiên 1 là phiên gần nhất có dữ liệu vào hoặc trước ngày kết thúc, theo giờ Việt Nam; phiên 21–60 gồm 40 phiên nếu nguồn có đủ. Không tự điền giá ngày nghỉ. `sessions` chỉ kết hợp với ngày, không kết hợp với `from_session`/`to_session`.
+
+Công cụ không bị giới hạn ở 180 phiên trên biểu đồ. Server đọc ngược theo từng trang, tới ngày đầu hoặc hết dữ liệu VNDIRECT. Tối đa 30.000 phiên/yêu cầu, tùy lịch niêm yết và dữ liệu có sẵn. Trên 2.000 phiên, AI nhận OHLCV tổng hợp tháng từ dữ liệu ngày, kèm số phiên và khoảng ngày thực. Muốn xem từng ngày hãy chọn khoảng hẹp hơn. Không hỗ trợ dữ liệu tick hoặc nến trong ngày.
 
 Client hiển thị kết quả tra cứu trong hội thoại. Mỗi lượt tối đa 6 lần gọi công cụ trong 3 vòng tra cứu, sau đó model tổng hợp. Dữ liệu thô của công cụ chỉ gửi trong lượt hiện tại. Các lượt tiếp theo dùng câu hỏi và câu trả lời đã lưu. Vilao có thể tính phí từng yêu cầu. Phạm vi 200 mã không đại diện cho toàn bộ thị trường. Nguồn có thể trễ hoặc chỉ cập nhật cuối phiên.
 
@@ -120,6 +124,8 @@ Mỗi khung là một JSON UTF-8 kết thúc bằng LF. Yêu cầu tối đa 512
 ```
 
 Khung có `type`, `seq`, `ts` (giờ Server tạo khung), `fetched` (giờ lấy bảng thành công), `stale`, `rows`. `rows[i].ts` là ngày giờ giá do nguồn ghi. Các thời điểm dùng Unix ms. Socket lịch sử gửi `{"type":"history","version":2,"symbol":"FPT"}`, nhận một khung `history` với `rows` tăng dần thời gian rồi đóng. Server chấp nhận mã trong danh mục tối đa 200 mã. Yêu cầu `{"type":"universe","version":2}` nhận một snapshot toàn bộ danh mục qua socket riêng rồi đóng, không thay đổi số mã của luồng `subscribe`. Lỗi dạng `{"type":"error","code":"invalid_json"}`.
+
+Ví dụ yêu cầu lịch sử khoảng: `{"type":"history_range","version":2,"symbol":"FPT","start_date":"2019-01-01","end_date":"2019-12-31"}`. Kết quả đi qua nhiều khung `history` tối đa 180 dòng/khung, chỉ được chấp nhận sau `history_end` có đúng mã và số dòng. Server chờ tối đa 90 giây, Client 96 giây trên socket riêng.
 
 Đọc bảng và bắt tay có timeout 6 s, lịch sử Client chờ tối đa 16 s, socket HTTPS 10 s. Mỗi Client có hàng đợi 8 khung. Khi đầy, Server ngắt riêng kết nối chậm. GUI kiểm tra trạng thái khoảng 80 ms/lần và chỉ dựng lại bảng khi dữ liệu hoặc lựa chọn thay đổi. Đóng TCP để kết thúc.
 

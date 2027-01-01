@@ -3,7 +3,8 @@ import json
 import re
 
 from candles import local_time
-from feed import request_history, request_universe
+from feed import request_history, request_universe, request_range
+from history_range import Range, MAX_SESSIONS, day
 
 
 SYMBOL = {'type': 'string', 'pattern': '^[A-Z0-9]{3,6}$'}
@@ -26,9 +27,44 @@ TOOLS = [
                  'sort': {'type': 'string', 'enum': ['symbol', 'gainers', 'losers', 'volume']},
                  'limit': {'type': 'integer', 'minimum': 1, 'maximum': 200}}),
     function('stock_history',
-             'Lịch sử giá OHLC, khối lượng và thay đổi của một mã do server quản lý, từ cũ đến mới.',
-             {'symbol': SYMBOL, 'sessions': {'type': 'integer', 'minimum': 1, 'maximum': 180}},
-             ['symbol'])]
+             'OHLCV từ cũ đến mới. Dùng start_date/end_date YYYY-MM-DD (bao gồm hai đầu), '
+             'hoặc from_session/to_session tính ngược: 1 là phiên mới nhất tới end_date. '
+             'sessions=N lấy N phiên tới end_date, không kết hợp với from_session/to_session. '
+             'Nếu không có tham số thời gian, mặc định 30 phiên. Trên 2000 phiên, tự tổng hợp theo tháng.',
+             {'symbol': SYMBOL,
+              'start_date': {'type':'string', 'description':'Từ ngày YYYY-MM-DD, giờ Việt Nam'},
+              'end_date': {'type':'string', 'description':'Tới hết ngày YYYY-MM-DD, giờ Việt Nam'},
+              'sessions': {'type':'integer','minimum':1,'maximum':MAX_SESSIONS},
+              'from_session': {'type':'integer','minimum':1,'maximum':MAX_SESSIONS},
+              'to_session': {'type':'integer','minimum':1,'maximum':MAX_SESSIONS}}, ['symbol'])]
+
+
+def range_result(window, rows):
+    if not rows:
+        return dict(error='no_sessions', symbol=window.symbol, start_date=window.start_date,
+                    end_date=window.end_date, detail='Không có phiên được cung cấp trong khoảng yêu cầu.')
+    result = dict(session_count=len(rows), first_day=day(rows[0]).isoformat(),
+                  last_day=day(rows[-1]).isoformat(), interval='1D',
+                  from_session=window.from_session, to_session=window.from_session+len(rows)-1)
+    if window.to_session != MAX_SESSIONS and result['to_session'] < window.to_session:
+        result['fewer_sessions_than_requested'] = True
+    if len(rows) <= 2000:
+        return dict(result, rows=[compact(row) for row in rows])
+    # Monthly open/high/low/close and cumulative volume; label the different change basis.
+    buckets = {}
+    for row in rows:
+        key = day(row).strftime('%Y-%m')
+        if key not in buckets:
+            buckets[key] = dict(row)
+        else:
+            bar = buckets[key]
+            bar.update(ts=row['ts'], price=row['price'], high=max(bar['high'],row['high']),
+                       low=min(bar['low'],row['low']), volume=bar['volume']+row['volume'])
+    for bar in buckets.values():
+        bar['change'] = bar['price'] - bar['open']
+    result.update(interval='1M', change_basis='Giá đóng cuối tháng so với giá mở phiên đầu trong khoảng',
+                  rows=[compact(row) for row in buckets.values()])
+    return result
 
 
 def compact(row):
@@ -75,7 +111,10 @@ class MarketTools:
                     raise ValueError
             else:
                 code = symbol(args.get('symbol'))
-                count = positive(args.get('sessions', 30), 180)
+                explicit = any(k in args for k in ('start_date', 'end_date', 'from_session', 'to_session'))
+                if not explicit:
+                    args.setdefault('sessions', 30)
+                window = Range.parse(args)
         except (ValueError, TypeError, RecursionError):
             return {'error': 'invalid_function_or_parameters'}
         try:
@@ -88,9 +127,12 @@ class MarketTools:
             if name == 'stock_history':
                 if code not in universe:
                     return {'error': 'unknown_symbol', 'symbol': code}
-                if code not in self.history:
-                    self.history[code] = request_history(self.address, code)
-                return dict(base, rows=[compact(r) for r in self.history[code][-count:]])
+                if window not in self.history:
+                    if not explicit and window.to_session <= 180:
+                        self.history[window] = request_history(self.address, code)[-window.to_session:]
+                    else:
+                        self.history[window] = request_range(self.address, window)
+                return dict(base, **range_result(window, self.history[window]))
             rows = [compact(row) for k, row in universe.items() if not names or k in names]
             up = sum(r[3] > 0 for r in rows)
             down = sum(r[3] < 0 for r in rows)

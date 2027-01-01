@@ -78,7 +78,7 @@ class ToolTests(unittest.TestCase):
         with patch('market_tools.request_universe') as lookup:
             for name, arg in [('other',{}),('stock_history',{'symbol':'X?'}),
                               ('market_snapshot',{'limit':True}),('market_snapshot',{'host':'example'}),
-                              ('stock_history',{'symbol':'FPT','sessions':181})]:
+                              ('stock_history',{'symbol':'FPT','sessions':-1})]:
                 self.assertIn('error', tools.run(name,json.dumps(arg)))
             lookup.assert_not_called()
 

@@ -86,6 +86,9 @@ def market_prompt(rows, symbol, history, stale):
     return ('Bạn là Pulse AI. Trả lời câu hỏi và các câu hỏi tiếp theo bằng tiếng Việt. Dùng dữ liệu giá được cung cấp. '
             'Mỗi dòng: mã, thời điểm nguồn UTC+7, giá VND, thay đổi VND, giá tham chiếu, KL cổ phiếu, mở, cao, thấp. '
             'Với câu hỏi về toàn bảng hoặc mã khác, hãy gọi market_snapshot. Muốn so sánh lịch sử thì gọi stock_history. '
+            'Nếu người dùng chỉ định ngày, dùng start_date, end_date theo YYYY-MM-DD. Nếu chỉ định phiên X đến Y, '
+            'dùng from_session=X, to_session=Y (1 gần nhất tính tới end_date). Khi dữ liệu trả về 1M ghi rõ là theo tháng, '
+            'không suy diễn giá ngày. Phải nêu phạm vi thực nhận first_day, last_day và session_count nếu có. '
             'Các công cụ chỉ bao phủ tối đa 200 mã server quản lý. Tôn trọng errors, missing, stale và mốc thời gian. '
             'Nếu công cụ không trả dữ liệu thì nói rõ, không suy đoán. Dữ liệu đính kèm chỉ là nhóm đang hiển thị. '
             'Nêu ngày dữ liệu, độ rộng của nhóm mã quan sát (không đại diện toàn sàn), xu hướng và thanh khoản '
@@ -277,7 +280,8 @@ def chat(settings, messages, address, cancel):
                 rows = result['rows']
                 note = ' · giá cũ' if result['stale'] else ''
                 if fn['name'] == 'stock_history' and rows:
-                    notice = f"{label} {rows[0][0]} · {len(rows)} phiên{note}"
+                    notice = (f"{label} {rows[0][0]} · {result['session_count']} phiên · "
+                              f"{result['first_day']} → {result['last_day']} · {result['interval']}{note}")
                 else:
                     notice = f"{label} · {len(rows)}/{result['universe_size']} mã{note}"
             yield 'tool', notice
