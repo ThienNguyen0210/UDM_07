@@ -32,7 +32,7 @@ Mở **✦ Chat AI** (`Ctrl+I`) và nhập trực tiếp ở ô dưới cùng. *
 
 Cấu hình riêng trong `.env` theo [.env.example](.env.example): `VILAO_API_KEY`, `VILAO_MODEL` và `VILAO_STREAM=true` hoặc `false`. Windows dùng `%LOCALAPPDATA%\MarketPulse\.env`; bản mã nguồn dùng `.env` ở thư mục gốc. Ứng dụng đọc lại khi gửi, không hiển thị khóa trên giao diện. Nếu đã lưu từ bản trước, tiếp tục dùng tệp đó.
 
-- **+ Trò chuyện mới** (`Ctrl+N`), chọn phiên, đổi tên hoặc xóa ở cột trái. Gõ câu hỏi bên phải, **Enter** gửi, **Shift+Enter** xuống dòng. **Dừng** ngừng hiển thị phản hồi. Các lượt chưa hoàn tất không được gửi lại làm ngữ cảnh.
+- **+ Trò chuyện mới** (`Ctrl+N`), nhấp chuột phải vào tên phiên ở cột trái để **Đổi tên** hoặc **Xóa phiên**. Có thể dùng nút dưới danh sách hoặc nhấn `F2` / `Delete` khi danh sách có tiêu điểm. Xóa cần xác nhận và xóa cả tóm tắt của phiên trên máy. Gõ câu hỏi bên phải, **Enter** gửi, **Shift+Enter** xuống dòng. **Dừng** ngừng hiển thị phản hồi. Các lượt chưa hoàn tất không được gửi lại làm ngữ cảnh.
 - SQLite tại `%LOCALAPPDATA%\MarketPulse\chat.sqlite3` lưu tin nhắn trên máy theo tài khoản Windows và hồ sơ cửa sổ demo. Đây là dữ liệu văn bản cục bộ. Chỉ gửi tới Vilao khi bạn bấm Gửi, gồm câu hỏi, ngữ cảnh phiên đang chọn, thống kê bảng và dữ liệu mã đang xem. Có thể phát sinh chi phí API. Xóa phiên chỉ xóa bản lưu trên máy.
 
 ### Ngữ cảnh và nén tự động

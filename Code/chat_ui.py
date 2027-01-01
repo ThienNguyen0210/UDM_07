@@ -3,13 +3,14 @@ import queue
 import sqlite3
 import threading
 import tkinter as tk
-from tkinter import messagebox, scrolledtext, simpledialog
+from tkinter import scrolledtext
 
 from candles import local_time
 import markdown_view
 import memory
 from market_tools import TOOLS
 from chat_store import ChatStore
+from session_menu import SessionMenu
 from desktop import BG, GOLD, MINT, MUTED, PANEL, RED, TEXT
 from vilao import AnalysisError, chat, config_path, load_settings, market_prompt
 
@@ -60,15 +61,12 @@ class ChatDialog(tk.Toplevel):
         self.board.label(sidebar, 'LỊCH SỬ TRÒ CHUYỆN', MUTED, 9, 'bold').pack(anchor='w', pady=(20, 8))
         self.new_button = self.button(sidebar, '+  Trò chuyện mới', self.new, 'top', True)
         self.new_button.pack_configure(fill='x')
-        actions = tk.Frame(sidebar, bg=PANEL)
-        actions.pack(side='bottom', fill='x', pady=(8, 0))
-        self.button(actions, 'Đổi tên', self.rename)
-        self.button(actions, 'Xóa', self.delete, 'right').config(fg=RED)
         self.listbox = tk.Listbox(sidebar, bg=PANEL, fg=TEXT, bd=0, highlightthickness=0,
                                   font=('Segoe UI', 11), activestyle='none', exportselection=False,
                                   selectbackground=EDGE, selectforeground=GOLD, cursor='hand2')
         self.listbox.pack(fill='both', expand=True, pady=12)
         self.listbox.bind('<<ListboxSelect>>', self.choose)
+        self.session_menu = SessionMenu(self, sidebar)
 
     def build_page(self):
         page = tk.Frame(self, bg=BG, padx=14, pady=10)
@@ -142,6 +140,7 @@ class ChatDialog(tk.Toplevel):
         self.highlight()
 
     def highlight(self):
+        self.session_menu.sync()
         self.listbox.selection_clear(0, 'end')
         if self.session in self.ids:
             index = self.ids.index(self.session)
@@ -193,23 +192,6 @@ class ChatDialog(tk.Toplevel):
                 self.append('Pulse AI\n', 'ai')
                 self.markdown(row['answer'])
                 self.append('\n')
-
-    def rename(self):
-        if self.session and not self.cancel_event:
-            name = simpledialog.askstring('Đổi tên', 'Tên cuộc trò chuyện:', parent=self)
-            if name and name.strip():
-                self.store.rename(self.session, name.strip()[:80])
-                self.refresh_sessions()
-                self.heading.config(text=name.strip()[:20])
-
-    def delete(self):
-        if self.session and not self.cancel_event and messagebox.askyesno(
-                'Xóa cuộc trò chuyện', 'Xóa toàn bộ tin nhắn của phiên này trên máy?', parent=self):
-            self.store.delete(self.session)
-            self.drafts.pop(self.session, None)
-            self.session = None
-            self.refresh_sessions()
-            self.new()
 
     def enter(self, event):
         if not self.cancel_event:
