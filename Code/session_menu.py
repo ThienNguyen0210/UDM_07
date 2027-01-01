@@ -78,7 +78,7 @@ class SessionMenu:
             dialog.store.rename(session, name)
             dialog.refresh_sessions()
             if dialog.session == session:
-                dialog.heading.configure(text=name[:20])
+                dialog.set_title(name)
         except sqlite3.Error:
             messagebox.showerror('Pulse AI', 'Chưa thể đổi tên. Vui lòng thử lại.', parent=dialog)
 
