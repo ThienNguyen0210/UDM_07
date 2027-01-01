@@ -49,6 +49,21 @@ class RangeTests(unittest.TestCase):
         self.assertRaises(ValueError,read_range,BytesIO(part+part+end),query)
         self.assertEqual(read_range(BytesIO(part+encode(dict(type='history',rows=[row(1)]))+end),query),[row(0),row(1)])
 
+    def test_missing_reference_is_only_allowed_for_historical_prices(self):
+        from market_data import normalize
+        from protocol import check_row
+        raw = dict(code='FPT', date='2019-01-02', time='15:01:01', basicPrice=0,
+                   close=41.2, open=41.8, high=42.15, low=41.15, nmVolume=459120)
+        with self.assertRaises(ValueError):
+            normalize(raw)
+        archived = normalize(raw, historical=True)
+        self.assertRaises(ValueError, check_row, archived)
+        window = Range.parse(dict(symbol='FPT',start_date='2019-01-02',end_date='2019-01-02'))
+        wire = encode(dict(type='history',rows=[archived])) + encode(dict(type='history_end',symbol='FPT',count=1))
+        result = range_result(window,read_range(BytesIO(wire),window))
+        self.assertEqual(result['rows'][0][2:6], [41200, None, None, 459120])
+        self.assertEqual(result['missing_reference'],1)
+
     def test_long_range_aggregates_all_volume(self):
         records=[row(i) for i in range(2001)]
         result = range_result(Range.parse(dict(symbol='FPT')),records)

@@ -48,6 +48,9 @@ def range_result(window, rows):
                   from_session=window.from_session, to_session=window.from_session+len(rows)-1)
     if window.to_session != MAX_SESSIONS and result['to_session'] < window.to_session:
         result['fewer_sessions_than_requested'] = True
+    missing = sum(r['change'] is None for r in rows)
+    if missing:
+        result.update(missing_reference=missing, note='Thiếu giá tham chiếu: thay đổi và % là null, không phải 0.')
     if len(rows) <= 2000:
         return dict(result, rows=[compact(row) for row in rows])
     # Monthly open/high/low/close and cumulative volume; label the different change basis.
@@ -68,7 +71,8 @@ def range_result(window, rows):
 
 
 def compact(row):
-    pct = round(100 * row['change'] / (row['price'] - row['change']), 3)
+    change = row['change']
+    pct = None if change is None else round(100 * change / (row['price'] - change), 3)
     return [row['symbol'], local_time(row['ts']).isoformat(), row['price'], row['change'], pct,
             row['volume'], row['open'], row['high'], row['low']]
 

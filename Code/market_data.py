@@ -35,23 +35,26 @@ def integer(value, scale=1):
     return int(number)
 
 
-def normalize(record):
+def normalize(record, *, historical=False):
     stamp = datetime.fromisoformat(record['date'] + 'T' + record['time']).replace(tzinfo=ICT)
     price = integer(record['close'], 1000)
-    row = dict(symbol=record['code'], price=price, change=price-integer(record['basicPrice'], 1000),
+    ref = record.get('basicPrice')
+    # Some archived sessions report a zero reference. Preserve OHLCV, never invent the change.
+    change = None if historical and ref in (None, 0, '0', '0.0') else price-integer(ref, 1000)
+    row = dict(symbol=record['code'], price=price, change=change,
                volume=integer(record['nmVolume']), ts=int(stamp.timestamp()*1000),
                open=integer(record['open'], 1000), high=integer(record['high'], 1000),
                low=integer(record['low'], 1000))
-    check_row(row)
+    check_row(row, historical=historical)
     return row
 
 
-def valid_rows(records):
+def valid_rows(records, *, historical=False):
     for record in records:
         if not isinstance(record, dict) or record.get('type') != 'STOCK':
             continue
         try:
-            yield normalize(record)
+            yield normalize(record, historical=historical)
         except (ValueError, KeyError, TypeError, InvalidOperation, OverflowError, OSError):
             continue
 
@@ -85,7 +88,7 @@ def fetch_history(symbol):
 def history_page(symbol, start, end, size):
     query = f'q=code:{symbol}~date:gte:{start}~date:lte:{end}&size={size}&page=1'
     records = request_prices(query)
-    rows = list(valid_rows(records))
+    rows = list(valid_rows(records, historical=True))
     if len(rows) != len(records):
         raise ValueError('incomplete_history_page')
     return rows

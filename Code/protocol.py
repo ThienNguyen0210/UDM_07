@@ -37,13 +37,15 @@ def parse_request(line):
     raise ValueError('invalid_request')
 
 
-def check_row(row):
+def check_row(row, *, historical=False):
     if not isinstance(row, dict) or not isinstance(row.get('symbol'), str) or not re.fullmatch('[A-Z0-9]{3,6}', row['symbol']):
         raise ValueError('Sai mã chứng khoán')
-    if not all(type(row.get(k)) is int for k in ('ts', 'price', 'change', 'open', 'high', 'low', 'volume')):
+    if not all(type(row.get(k)) is int for k in ('ts', 'price', 'open', 'high', 'low', 'volume')):
         raise ValueError('Thiếu dữ liệu giá')
+    unknown = historical and 'change' in row and row['change'] is None
+    if not unknown and (type(row.get('change')) is not int or not 0 < row['price']-row['change'] <= 10**9):
+        raise ValueError('Tham chiếu không hợp lệ')
     if not (0 < row['ts'] < 4102444800000 and 0 <= row['volume'] <= 10**12
-            and 0 < row['price'] - row['change'] <= 10**9
             and 0 < row['low'] <= row['open'] <= row['high'] <= 10**9
             and row['low'] <= row['price'] <= row['high']):
         raise ValueError('Giá hoặc khối lượng không hợp lệ')
@@ -64,7 +66,7 @@ def decode(line, previous=None, *, history=None):
     if not isinstance(rows, list) or not 1 <= len(rows) <= MAX_SYMBOLS:
         raise ValueError('Sai số dòng')
     for row in rows:
-        check_row(row)
+        check_row(row, historical=history is not None)
     if history is not None:
         if (kind != 'history' or any(row['symbol'] != history for row in rows)
                 or any(a['ts'] >= b['ts'] for a,b in zip(rows, rows[1:]))):

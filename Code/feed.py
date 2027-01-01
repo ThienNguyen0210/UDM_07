@@ -1,11 +1,9 @@
 """TCP readers. No GUI or HTTP work happens in this module."""
-import socket
 import json
-
+import socket
 import threading
 
 from history_range import day
-
 from protocol import HELLO, LIMIT, TIMEOUT, decode, encode
 
 
