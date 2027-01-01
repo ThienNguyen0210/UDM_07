@@ -10,10 +10,12 @@ class LoadingTests(unittest.TestCase):
     def test_wait_then_switch_symbol_and_finish_or_fail(self):
         board = Board(autoconnect=False)
         self.addCleanup(board.close)
+        errors = []
+        board.report_callback_exception = lambda kind, error, trace: errors.append(str(error))
         card = board.loading
         card.delay = 0
         board.update()
-        source = SimpleNamespace(lock=Lock(), cancel=Mock(), history_for=Mock(return_value=([], False)),
+        source = SimpleNamespace(lock=Lock(), error=None, cancel=Mock(), history_for=Mock(return_value=([], False)),
                                  packet=dict(seq=1, fetched=1, rows=[dict(symbol='FPT'), dict(symbol='VCB')]))
         board.feed = board.source = source
         with patch.object(board, 'render_board'), patch.object(board, 'show_rate'):
@@ -37,6 +39,7 @@ class LoadingTests(unittest.TestCase):
             board.paint()
             board.update()
             self.assertFalse(card.winfo_ismapped())
+            self.assertFalse(errors, errors)
 
     def test_no_flash_after_fast_load_or_disconnect(self):
         board = Board(autoconnect=False)
