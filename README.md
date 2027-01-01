@@ -26,7 +26,7 @@ Chạy `py -3 Code/app.py` để vào thẳng bảng giá phóng to. Ứng dụn
 
 ## Trò chuyện với Pulse AI
 
-Tin nhắn của bạn nằm bên phải, Pulse AI bên trái. Ô nhập tự mở rộng và có thanh cuộn cho văn bản dài. Tin nhắn AI hỗ trợ tiêu đề, chữ đậm/nghiêng, danh sách, trích dẫn, bảng và khối mã Markdown. Khi bật Stream, văn bản hiện dần và được định dạng sau khi nhận đủ. Tin nhắn gốc vẫn được lưu để xem lại.
+Tin nhắn của bạn nằm bên phải, Pulse AI bên trái. Ô nhập tự mở rộng và có thanh cuộn cho văn bản dài. Tin nhắn AI hỗ trợ tiêu đề, chữ đậm/nghiêng, danh sách, trích dẫn, bảng và khối mã Markdown. Khi bật Stream, câu trả lời được định dạng ngay trong lúc viết. Bảng rộng tự chuyển sang các cặp nhãn và số liệu khi không đủ chỗ. Tin nhắn gốc vẫn được lưu để xem lại.
 
 Mở **✦ Chat AI** (`Ctrl+I`) và nhập trực tiếp ở ô dưới cùng. **Enter** gửi, **Shift+Enter** xuống dòng. Có thể chat trong lúc đợi bảng giá; công cụ dữ liệu hoạt động khi TCP đã kết nối. Nếu thiếu cấu hình, ứng dụng giữ lại câu hỏi.
 

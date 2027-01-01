@@ -25,6 +25,7 @@ class ChatDialog(tk.Toplevel):
         self.session = self.cancel_event = self.timer = None
         self.drafts = {}
         self.turn = None
+        self.render_timer = None
         self.memory_events = queue.SimpleQueue()
         self.memory_timer = self.after(350, self.show_memory)
         self.path = config_path()
@@ -158,16 +159,32 @@ class ChatDialog(tk.Toplevel):
             self.output.see('end')
         self.output.config(state='disabled')
 
-    def markdown(self, source, replace=False):
-        follow = self.output.yview()[1] >= .98
+    def markdown(self, source, replace=False, final=True):
+        first, last = self.output.yview()
         self.output.config(state='normal')
         if replace:
             self.output.delete('answer_start', 'end-1c')
-            self.output.mark_unset('answer_start')
-        markdown_view.render(self.output, source)
-        self.output.config(state='disabled')
-        if follow:
+            if final:
+                self.output.mark_unset('answer_start')
+        try:
+            markdown_view.render(self.output, source)
+        finally:
+            self.output.config(state='disabled')
+        if last >= .98:
             self.output.see('end')
+        elif replace:
+            self.output.yview_moveto(first)
+
+    def live_markdown(self):
+        self.render_timer = None
+        if self.cancel_event and self.answer and 'answer_start' in self.output.mark_names():
+            self.markdown(''.join(self.answer), replace=True, final=False)
+
+    def schedule_render(self):
+        if self.render_timer is None:
+            # Coalesce stream chunks, using a lower refresh rate for large answers.
+            size = sum(map(len, self.answer))
+            self.render_timer = self.after(min(1100, 115 + size // 60), self.live_markdown)
 
     def refresh_sessions(self):
         self.ids = []
@@ -368,29 +385,27 @@ class ChatDialog(tk.Toplevel):
 
     def receive(self):
         self.timer = None
-        batch = []
+        changed = False
         for _ in range(500):
             try:
                 kind, value = self.events.get_nowait()
             except queue.Empty:
                 break
-            if kind != 'text' and batch:
-                self.append(''.join(batch))
-                batch.clear()
             if kind == 'text':
                 if not self.answer:
+                    self.status.config(text='Pulse AI đang viết…', fg=MINT)
                     self.append('Pulse AI\n', 'ai')
                     self.output.mark_set('answer_start', 'end-1c')
                     self.output.mark_gravity('answer_start', 'left')
                 self.answer.append(value)
-                batch.append(value)
+                changed = True
             elif kind == 'progress':
                 self.status.config(text=value, fg=GOLD)
             elif kind == 'tool':
                 self.status.config(text='AI đang tổng hợp dữ liệu…', fg=GOLD)
                 self.tools.append(value)
                 if not self.answer:
-                    self.append('\n'+value+'\n', 'tool')
+                    self.append('✓  '+value+'\n', 'tool')
                 else:
                     self.status.config(text=value, fg=MUTED)
             else:
@@ -417,8 +432,8 @@ class ChatDialog(tk.Toplevel):
                     self.append('\n'+value+'\n', 'error')
                 self.status.config(text=value, fg=MINT if kind == 'ok' else RED)
                 return
-        if batch:
-            self.append(''.join(batch))
+        if changed:
+            self.schedule_render()
         self.timer = self.after(40, self.receive)
 
     @staticmethod
@@ -441,6 +456,9 @@ class ChatDialog(tk.Toplevel):
             self.append('\nKhông lưu được phần trả lời đang viết.\n', 'error')
 
     def stop(self, completed=False):
+        if self.render_timer is not None:
+            self.after_cancel(self.render_timer)
+            self.render_timer = None
         if self.cancel_event:
             self.cancel_event.set()
             if not completed and self.answer:
