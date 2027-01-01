@@ -1,0 +1,149 @@
+"""Vilao configuration and Chat Completions transport. All network calls run off Tk."""
+from dataclasses import dataclass, field
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+import time
+
+from candles import local_time
+
+HOST = 'api.vilao.ai'
+ENDPOINT = '/v1/chat/completions'
+MAX_BYTES = 2 * 1024 * 1024
+KEYS = ('VILAO_API_KEY', 'VILAO_MODEL', 'VILAO_STREAM')
+
+
+def config_path():
+    if getattr(sys, 'frozen', False):
+        return Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'MarketPulse' / '.env'
+    return Path(__file__).resolve().parents[1] / '.env'
+
+
+@dataclass(frozen=True)
+class Settings:
+    key: str = field(default='', repr=False)
+    model: str = ''
+    stream: bool = True
+
+    def validate(self):
+        if not re.fullmatch(r'[!-~]{1,1024}', self.key) or self.key == 'sk-your-api-key':
+            raise ValueError('Hãy nhập API key Vilao của bạn.')
+        if not re.fullmatch(r'[a-zA-Z0-9_.:/@+-]{1,200}', self.model) or self.model == 'prefix/model-id':
+            raise ValueError('Nhập model ID thực tế do Vilao cung cấp.')
+
+
+def load_settings(path):
+    values = {}
+    if path.is_file():
+        for line in path.read_text(encoding='utf-8-sig').splitlines():
+            name, sep, value = line.partition('=')
+            if sep and name.strip() in KEYS:
+                values[name.strip()] = value.strip().strip('"').strip("'")
+    return Settings(values.get(KEYS[0], ''), values.get(KEYS[1], ''),
+                    values.get(KEYS[2], 'true').lower() in ('true', '1', 'on', 'yes'))
+
+
+def save_settings(path, settings):
+    settings.validate()
+    values = dict(zip(KEYS, (settings.key, settings.model, str(settings.stream).lower())))
+    previous = path.read_text(encoding='utf-8-sig').splitlines() if path.exists() else []
+    lines = [s for s in previous if s.partition('=')[0].strip() not in KEYS]
+    lines.extend(f'{name}={value}' for name, value in values.items())
+    path.parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode='w', encoding='utf8', delete=False) as out:
+        temp = Path(out.name)
+    try:
+        temp.write_text('\n'.join(lines)+'\n', encoding='utf8')
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def market_prompt(rows, symbol, history, stale):
+    # Whitelist market fields: no settings, watchlists, addresses, or arbitrary server metadata.
+    def quote(row):
+        return [row['symbol'], local_time(row['ts']).isoformat(), row['price'], row['change'],
+                row['price']-row['change'], row['volume'], row['open'], row['high'], row['low']]
+
+    current = rows[symbol]
+    day = local_time(current['ts']).date()
+    earlier = [row for row in history if local_time(row['ts']).date() < day]
+    ordered = sorted(rows.values(), key=lambda r: r['change']/(r['price']-r['change']))
+    up = sum(row['change'] > 0 for row in ordered)
+    down = sum(row['change'] < 0 for row in ordered)
+    data = {'thoi_diem_phan_tich': local_time(int(time.time()*1000)).isoformat(), 'nguon_loi_giu_gia_cu': stale,
+            'so_ma': len(rows), 'tang': up, 'giam': down, 'dung_gia': len(rows)-up-down,
+            'ma_dang_xem': quote(current), 'phien_truoc': [quote(row) for row in earlier[-25:]],
+            'tang_manh': [quote(r) for r in reversed(ordered) if r['change'] > 0][:5],
+            'giam_manh': [quote(r) for r in ordered if r['change'] < 0][:5]}
+    return ('Phân tích ngắn gọn bằng tiếng Việt, văn bản thuần. Chỉ dùng dữ liệu VNDIRECT được cung cấp. '
+            'Mỗi dòng: mã, thời điểm nguồn UTC+7, giá VND, thay đổi VND, giá tham chiếu, KL cổ phiếu, mở, cao, thấp. '
+            'Nêu ngày dữ liệu, độ rộng của nhóm mã quan sát (không đại diện toàn sàn), xu hướng và thanh khoản '
+            'của mã đang xem, rủi ro và giới hạn. Phân biệt số liệu với nhận định. Nếu dữ liệu cũ, thiếu lịch sử '
+            'hoặc khác ngày, nêu rõ. Không bịa tin tức, dự báo chắc chắn hoặc khuyến nghị mua bán cá nhân.\n'
+            + json.dumps(data, ensure_ascii=False, separators=(',', ':')))
+
+
+class AnalysisError(Exception):
+    pass
+
+
+def stream_parts(response, cancel, deadline):
+    size = 0
+    while not cancel.is_set():
+        if time.monotonic() > deadline:
+            raise AnalysisError('Hết thời gian chờ phản hồi AI.')
+        raw = response.readline(65537)
+        if not raw:
+            raise AnalysisError('Luồng bị ngắt trước khi hoàn tất. Hãy thử lại.')
+        size += len(raw)
+        if len(raw) > 65536 or size > MAX_BYTES:
+            raise AnalysisError('Phản hồi AI vượt giới hạn.')
+        line = raw.decode('utf8').strip()
+        if not line.startswith('data:'):
+            continue
+        payload = line[5:].strip()
+        if payload == '[DONE]':
+            return
+        obj = json.loads(payload)
+        if 'error' in obj:
+            raise AnalysisError('Vilao báo lỗi trong lúc tạo phản hồi.')
+        choices = obj.get('choices')
+        if choices:
+            text = choices[0].get('delta', {}).get('content')
+            if isinstance(text, str) and text:
+                yield text
+
+
+def analyze(settings, prompt, cancel):
+    settings.validate()
+    body = json.dumps(dict(model=settings.model, messages=[dict(role='user', content=prompt)],
+                           max_tokens=1024, stream=settings.stream), ensure_ascii=False).encode('utf8')
+    conn = http.client.HTTPSConnection(HOST, timeout=35)
+    try:
+        if cancel.is_set():
+            return
+        conn.request('POST', ENDPOINT, body=body, headers={'Content-Type': 'application/json',
+                     'Authorization': 'Bearer ' + settings.key,
+                     'Accept': 'text/event-stream' if settings.stream else 'application/json'})
+        with conn.getresponse() as response:
+            if response.status != 200:
+                hints = {401: 'Kiểm tra API key.', 403: 'Kiểm tra quyền dùng model.',
+                         404: 'Kiểm tra model ID.', 429: 'Đã vượt hạn mức hoặc tần suất.'}
+                raise AnalysisError(f'Vilao HTTP {response.status}. ' + hints.get(response.status, 'Thử lại sau.'))
+            content_type = response.getheader('Content-Type', '').lower()
+            if settings.stream and 'application/json' not in content_type:
+                yield from stream_parts(response, cancel, time.monotonic()+120)
+            else:
+                raw = response.read(MAX_BYTES+1)
+                if len(raw) > MAX_BYTES:
+                    raise AnalysisError('Phản hồi quá lớn.')
+                text = json.loads(raw)['choices'][0]['message']['content']
+                if isinstance(text, str) and text and not cancel.is_set():
+                    yield text
+    finally:
+        conn.close()

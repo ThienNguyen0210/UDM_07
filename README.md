@@ -24,6 +24,13 @@ Mở **MarketPulse-Setup.exe** rồi chọn Install. Trình cài tạo shortcut 
 
 Chạy `py -3 Code/app.py` để vào thẳng bảng giá phóng to. Ứng dụng tự khởi động một tiến trình Server riêng trên cổng TCP cục bộ còn trống và đóng tiến trình đó khi thoát. Nút **Máy chủ** hiển thị địa chỉ, tốc độ và điều chỉnh 1–200 mã, 1–30 Hz. **File → Mở demo 3 Client** chạy bản demo độc lập. Nếu nguồn bị lỗi khi mở, bấm **Thử lại**.
 
+## Phân tích thị trường bằng Vilao AI
+
+Chọn một mã, chờ nạp lịch sử rồi bấm **✦ AI** hoặc `Ctrl+I`. Nhập **API key** và **Model ID** được tài khoản Vilao của bạn hỗ trợ (dạng `prefix/model-id`). Chọn **Stream** nếu muốn hiện câu trả lời theo từng phần. **Lưu .env** ghi cấu hình vào máy để lần sau tự điền. Bấm **Phân tích** để gửi yêu cầu cho mã đang chọn. **Dừng** chỉ dừng nhận kết quả ở ứng dụng.
+
+- Bản Windows: `%LOCALAPPDATA%\MarketPulse\.env`. Chạy từ mã nguồn: `.env` ở thư mục gốc (xem [.env.example](.env.example)). Hai cấu hình độc lập. Các biến: `VILAO_API_KEY`, `VILAO_MODEL`, `VILAO_STREAM=true` hoặc `false`. Tệp lưu dạng văn bản trên máy cá nhân, được Git bỏ qua.
+- Client gửi `POST https://api.vilao.ai/v1/chat/completions`, xác thực Bearer, `max_tokens=1024`, `stream` theo lựa chọn. Chỉ gửi khi người dùng yêu cầu. Dữ liệu gồm phiên của mã được chọn, tối đa 25 phiên trước đã tải, thống kê số mã tăng/giảm và các mã biến động mạnh trong bảng đang nhận. Kết quả mô tả nhóm mã tại lúc gửi, không phải toàn thị trường. Dùng API có thể phát sinh phí.
+
 ## Khi dữ liệu tải chậm
 
 Nếu sau 0,8 giây vẫn chưa nhận được bảng giá hoặc lịch sử của mã đang xem, một thẻ **Đang tải dữ liệu...** hiển thị tiến trình. Thẻ tự đóng khi tải xong, gặp lỗi hoặc ngắt kết nối. Chọn **Ẩn** để tiếp tục dùng ứng dụng trong lúc tải.

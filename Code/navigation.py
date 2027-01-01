@@ -37,6 +37,7 @@ class Navigation(tk.Frame):
             ('Lọc mục yêu thích', board.filter_stars)])
         self.menu('View', [
             ('Bảng giá / Biểu đồ', board.switch_view, 'Ctrl+B', '<Control-b>'),
+            ('Phân tích thị trường AI', board.open_analysis, 'Ctrl+I', '<Control-i>'),
             ('Nến / Đường giá', board.toggle_mode), ('Đường MA7 và MA25', board.toggle_ma),
             None, ('Nến ngày', lambda: self.interval('1D')),
             ('Nến tuần', lambda: self.interval('1W')), ('Nến tháng', lambda: self.interval('1M')),

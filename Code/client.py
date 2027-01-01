@@ -13,6 +13,7 @@ from feed import Feed
 from watchlist import Watchlist
 from navigation import Navigation
 from loading import LoadingCard
+from analysis_ui import AnalysisDialog
 from protocol import HOST, PORT
 
 
@@ -50,6 +51,8 @@ class Board(tk.Tk):
         self.logo.pack(side='left', padx=(0, 10))
         self.view = self.button(header, 'Bảng giá', self.switch_view)
         self.button(header, 'CSV', self.export)
+        self.analysis = None
+        self.button(header, '✦ AI', self.open_analysis).config(fg=GOLD, bg=PANEL, padx=10)
         self.toggle = self.button(header, 'Kết nối', self.connect, 'right')
         self.button(header, 'TCP', self.network, 'right')
         self.status = self.label(header, '', MINT, 9)
@@ -209,6 +212,13 @@ class Board(tk.Tk):
         self.mode.config(text=self.chart.mode)
         self.chart.draw()
 
+    def open_analysis(self):
+        if self.analysis is not None and self.analysis.winfo_exists():
+            self.analysis.deiconify()
+            self.analysis.lift()
+        else:
+            self.analysis = AnalysisDialog(self)
+
     def export(self):
         if not self.chart.bars:
             return
@@ -301,6 +311,8 @@ class Board(tk.Tk):
             entry.config(state='normal')
 
     def close(self):
+        if self.analysis is not None and self.analysis.winfo_exists():
+            self.analysis.close()
         self.after_cancel(self.refresh_timer)
         self.disconnect()
         self.destroy()
