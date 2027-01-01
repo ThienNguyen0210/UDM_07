@@ -35,6 +35,10 @@ Cấu hình riêng trong `.env` theo [.env.example](.env.example): `VILAO_API_KE
 - **+ Trò chuyện mới** (`Ctrl+N`), nhấp chuột phải vào tên phiên ở cột trái để **Đổi tên** hoặc **Xóa phiên**. Có thể dùng nút dưới danh sách hoặc nhấn `F2` / `Delete` khi danh sách có tiêu điểm. Xóa cần xác nhận và xóa cả tóm tắt của phiên trên máy. Gõ câu hỏi bên phải, **Enter** gửi, **Shift+Enter** xuống dòng. **Dừng** ngừng hiển thị phản hồi. Các lượt chưa hoàn tất không được gửi lại làm ngữ cảnh.
 - SQLite tại `%LOCALAPPDATA%\MarketPulse\chat.sqlite3` lưu tin nhắn trên máy theo tài khoản Windows và hồ sơ cửa sổ demo. Đây là dữ liệu văn bản cục bộ. Chỉ gửi tới Vilao khi bạn bấm Gửi, gồm câu hỏi, ngữ cảnh phiên đang chọn, thống kê bảng và dữ liệu mã đang xem. Có thể phát sinh chi phí API. Xóa phiên chỉ xóa bản lưu trên máy.
 
+### Tin nhắn dài
+
+Ô nhập nhận nội dung nhiều dòng. Câu hỏi dài trên 2.200 ký tự được rút gọn **chỉ ở bản xem trước**; dùng **Xem câu hỏi** để đọc và chép lại toàn văn. Mỗi lần gọi dành tối đa 16.384 token trả lời. Khi Vilao báo `finish_reason=length` và đã có văn bản, app yêu cầu viết tiếp tối đa 3 lần, ghép thành một câu trả lời Markdown. Các lần viết tiếp có thể phát sinh thêm phí; hạn mức thực tế tùy model. Khi dừng hoặc mất mạng, phần đã nhận được lưu riêng và đánh dấu chưa hoàn tất, không gửi lại làm ngữ cảnh.
+
 ### Ngữ cảnh và nén tự động
 
 Ngân sách mỗi yêu cầu là **300.000 token** (gồm hướng dẫn, hội thoại, câu hỏi, công cụ và chỗ cho phản hồi). Ứng dụng ước tính bằng `o200k_base`; cách đếm và giới hạn thật còn tùy model Vilao. Không còn giới hạn 12 lượt/24.000 ký tự. Khi đạt **225.000 token (75%)**, ứng dụng gọi thêm API Vilao ở luồng nền để tóm tắt các lượt cũ, song song với câu trả lời. Mỗi phiên chỉ nén một lần tại một thời điểm. Khi thành công, lần gửi tiếp theo dùng tóm tắt và các lượt gần nhất. Bản gốc vẫn nằm trong SQLite. Nếu lỗi, bản tóm tắt trước được giữ và ứng dụng có thể thử lại vào lượt sau. Khi chạm trần, các cặp hỏi–đáp cũ nhất được bỏ khỏi yêu cầu trước khi gửi; câu hỏi hiện tại và kết quả công cụ không bị cắt giữa chừng. Nén có thể phát sinh phí API.

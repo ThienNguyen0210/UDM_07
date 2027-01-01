@@ -15,7 +15,8 @@ import memory
 
 HOST = 'api.vilao.ai'
 ENDPOINT = '/v1/chat/completions'
-MAX_BYTES = 2 * 1024 * 1024
+MAX_BYTES = 32 * 1024 * 1024
+CONTINUATIONS = 3
 KEYS = ('VILAO_API_KEY', 'VILAO_MODEL', 'VILAO_STREAM')
 
 
@@ -99,15 +100,15 @@ class AnalysisError(Exception):
 
 def stream_chunks(response, cancel):
     size = 0
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 420
     while not cancel.is_set():
         if time.monotonic() > deadline:
             raise AnalysisError('Hết thời gian chờ phản hồi AI.')
-        raw = response.readline(65537)
+        raw = response.readline(1024 * 1024 + 1)
         if not raw:
             raise AnalysisError('Luồng bị ngắt trước khi hoàn tất. Hãy thử lại.')
         size += len(raw)
-        if len(raw) > 65536 or size > MAX_BYTES:
+        if len(raw) > 1024 * 1024 or size > MAX_BYTES:
             raise AnalysisError('Phản hồi AI vượt giới hạn.')
         line = raw.decode('utf8').strip()
         if not line.startswith('data:'):
@@ -118,7 +119,8 @@ def stream_chunks(response, cancel):
         yield json.loads(payload)
 
 
-def completion(settings, messages, cancel, tools=False, *, output=memory.OUTPUT, summary=False):
+def completion(settings, messages, cancel, tools=False, *, output=memory.OUTPUT, summary=False,
+               continuation=False):
     settings.validate()
     if cancel.is_set():
         return
@@ -127,13 +129,13 @@ def completion(settings, messages, cancel, tools=False, *, output=memory.OUTPUT,
             raise AnalysisError('Bản tóm tắt vượt giới hạn ngữ cảnh.')
     else:
         try:
-            messages = memory.fit(messages, TOOLS if tools else (), output)
+            messages = memory.fit(messages, TOOLS if tools else (), output, continuation=continuation)
         except ValueError as exc:
             raise AnalysisError('Dữ liệu của lượt hiện tại vượt 300.000 token. Hãy thu hẹp câu hỏi.') from exc
     body = dict(model=settings.model, messages=messages, max_tokens=output, stream=settings.stream)
     if tools:
         body.update(tools=TOOLS, tool_choice='auto')
-    conn = http.client.HTTPSConnection(HOST, timeout=35)
+    conn = http.client.HTTPSConnection(HOST, timeout=120)
     try:
         if cancel.is_set():
             return
@@ -155,6 +157,7 @@ def completion(settings, messages, cancel, tools=False, *, output=memory.OUTPUT,
                     raise AnalysisError('Phản hồi quá lớn.')
                 chunks = [json.loads(raw)]
             calls = {}
+            limited = False
             for obj in chunks:
                 if cancel.is_set():
                     return
@@ -163,8 +166,10 @@ def completion(settings, messages, cancel, tools=False, *, output=memory.OUTPUT,
                 if not obj.get('choices'):
                     continue
                 choice = obj['choices'][0]
-                if choice.get('finish_reason') in ('length', 'content_filter'):
-                    raise AnalysisError('Phản hồi bị cắt. Hãy thu hẹp câu hỏi.')
+                if choice.get('finish_reason') == 'content_filter':
+                    raise AnalysisError('Nhà cung cấp đã dừng phản hồi do bộ lọc nội dung.')
+                if choice.get('finish_reason') == 'length':
+                    limited = True
                 delta = choice.get('delta') or choice.get('message') or {}
                 text = delta.get('content')
                 if isinstance(text, str) and text:
@@ -182,6 +187,11 @@ def completion(settings, messages, cancel, tools=False, *, output=memory.OUTPUT,
                         call['function'][field_name] += fn.get(field_name) or ''
                     if len(call['function']['arguments']) > 4096 or len(call['function']['name']) > 64:
                         raise AnalysisError('Yêu cầu công cụ quá dài.')
+            if limited and not cancel.is_set():
+                if summary or calls:
+                    raise AnalysisError('Phản hồi công cụ hoặc bản nén chưa hoàn tất.')
+                yield 'length', None
+                return
             if calls and not cancel.is_set():
                 if not tools or not all(c['id'] for c in calls.values()):
                     raise AnalysisError('Không thể thực hiện yêu cầu công cụ này.')
@@ -190,9 +200,39 @@ def completion(settings, messages, cancel, tools=False, *, output=memory.OUTPUT,
         conn.close()
 
 
+def long_reply(settings, messages, cancel, tools):
+    """Join length-limited chunks without repeating tool actions or saving synthetic turns."""
+    answer = []
+    for attempt in range(CONTINUATIONS + 1):
+        if cancel.is_set():
+            return
+        pending = messages
+        if attempt:
+            yield 'progress', f'Đang viết tiếp phần {attempt+1}…'
+            pending = [*messages, dict(role='assistant', content=''.join(answer)),
+                       dict(role='user', content='Tiếp tục chính xác từ chỗ vừa dừng. Không lặp lại nội dung '
+                            'hoặc tiêu đề. Giữ cấu trúc bảng, danh sách và Markdown đang viết dở.')]
+        limited, received = False, False
+        for kind, value in completion(settings, pending, cancel, tools=tools and attempt == 0,
+                                      continuation=attempt > 0):
+            if kind == 'length':
+                limited = True
+            else:
+                if kind == 'text':
+                    answer.append(value)
+                    received = True
+                yield kind, value
+        if not limited or cancel.is_set():
+            return
+        if not received:
+            raise AnalysisError('Model đã hết ngân sách tạo phản hồi trước khi trả nội dung.')
+    raise AnalysisError('Đã tới giới hạn viết tiếp tự động. Phần đã nhận được giữ trong phiên.')
+
+
 def analyze(settings, prompt, cancel):
-    for _, text in completion(settings, [dict(role='user', content=prompt)], cancel):
-        yield text
+    for kind, value in long_reply(settings, [dict(role='user', content=prompt)], cancel, False):
+        if kind == 'text':
+            yield value
 
 
 def chat(settings, messages, address, cancel):
@@ -204,10 +244,12 @@ def chat(settings, messages, address, cancel):
         if cancel.is_set():
             return
         text, calls = [], []
-        for kind, value in completion(settings, pending, cancel, tools=bool(data and budget and step < 3)):
+        for kind, value in long_reply(settings, pending, cancel, tools=bool(data and budget and step < 3)):
             if kind == 'text':
                 text.append(value)
                 yield 'text', value
+            elif kind == 'progress':
+                yield kind, value
             else:
                 calls = value
         if cancel.is_set():

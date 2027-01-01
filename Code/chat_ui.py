@@ -98,6 +98,7 @@ class ChatDialog(tk.Toplevel):
         self.status.config(wraplength=430, justify='left')
         quick = tk.Frame(page, bg=BG)
         quick.pack(side='bottom', fill='x')
+        self.button(quick, 'Xem câu hỏi', self.inspect_question, 'right')
         self.button(quick, 'Phân tích mã', lambda: self.suggest('Phân tích xu hướng và thanh khoản mã đang xem.'))
         self.button(quick, 'Toàn bảng', lambda: self.suggest('Đánh giá độ rộng toàn bộ bảng và top 5 mã tăng, giảm mạnh.'))
         self.output = scrolledtext.ScrolledText(page, bg=BG, fg=TEXT, font=('Segoe UI', 11),
@@ -149,6 +150,9 @@ class ChatDialog(tk.Toplevel):
         self.output.config(state='normal')
         if reset:
             self.output.delete('1.0', 'end')
+        if tag == 'question' and len(text) > 2200:
+            # Keep long single-line pastes out of the Tk transcript layout engine.
+            text = text[:1800] + f'\n[… {len(text)-2100:,} ký tự ẩn trong bản xem trước …]\n' + text[-300:]
         self.output.insert('end', text, tag or 'response')
         if follow:
             self.output.see('end')
@@ -222,11 +226,46 @@ class ChatDialog(tk.Toplevel):
             if row['tools']:
                 self.append(row['tools']+'\n', 'tool')
             if row['answer'] is None:
+                if row['partial']:
+                    self.append('Pulse AI\n', 'ai')
+                    self.markdown(row['partial'])
                 self.append('Phản hồi chưa hoàn tất.\n', 'error')
             else:
                 self.append('Pulse AI\n', 'ai')
                 self.markdown(row['answer'])
                 self.append('\n')
+
+    def inspect_question(self):
+        if not self.session:
+            return
+        rows = self.store.messages(self.session)
+        if not rows:
+            return
+        dialog = tk.Toplevel(self)
+        dialog.title('Nội dung đầy đủ • Câu hỏi')
+        dialog.transient(self)
+        dialog.configure(bg=BG, padx=12, pady=12)
+        options = tk.Frame(dialog, bg=BG)
+        options.pack(fill='x', pady=(0, 8))
+        pos = tk.IntVar(dialog, value=len(rows))
+        text = scrolledtext.ScrolledText(dialog, bg=PANEL, fg=TEXT, font=('Segoe UI', 10),
+                                        relief='flat', wrap='word', width=68, height=18)
+        text.pack(fill='both', expand=True)
+
+        def display(change):
+            pos.set(max(1, min(len(rows), pos.get()+change)))
+            counter.config(text=f'{pos.get()} / {len(rows)}')
+            text.config(state='normal')
+            text.delete('1.0', 'end')
+            text.insert('1.0', rows[pos.get()-1]['question'])
+            text.config(state='disabled')
+
+        self.button(options, '← Trước', lambda: display(-1))
+        counter = self.board.label(options, '', GOLD, 10)
+        counter.pack(side='left')
+        self.button(options, 'Tiếp →', lambda: display(1))
+        self.button(options, 'Chép lại vào ô chat', lambda: self.suggest(rows[pos.get()-1]['question']), 'right')
+        display(0)
 
     def enter(self, event):
         if not self.cancel_event:
@@ -283,6 +322,7 @@ class ChatDialog(tk.Toplevel):
         self.append(f'Bạn    ·    {symbol}    ·    {observed}\n', 'user')
         self.append(question+'\n', 'question')
         self.input.delete('1.0', 'end')
+        self.last_question = question
         self.input.focus_set()
         self.send.config(text='Dừng', command=self.stop, bg=RED)
         self.new_button.config(state='disabled')
@@ -328,18 +368,22 @@ class ChatDialog(tk.Toplevel):
 
     def receive(self):
         self.timer = None
-        for _ in range(100):
+        batch = []
+        for _ in range(500):
             try:
                 kind, value = self.events.get_nowait()
             except queue.Empty:
                 break
+            if kind != 'text' and batch:
+                self.append(''.join(batch))
+                batch.clear()
             if kind == 'text':
                 if not self.answer:
                     self.append('Pulse AI\n', 'ai')
                     self.output.mark_set('answer_start', 'end-1c')
                     self.output.mark_gravity('answer_start', 'left')
                 self.answer.append(value)
-                self.append(value)
+                batch.append(value)
             elif kind == 'progress':
                 self.status.config(text=value, fg=GOLD)
             elif kind == 'tool':
@@ -364,11 +408,17 @@ class ChatDialog(tk.Toplevel):
                         kind, value = 'error', 'Không lưu được câu trả lời.'
                 elif kind == 'ok':
                     kind, value = 'error', 'Không có nội dung trả về.'
+                if kind == 'error' and self.answer:
+                    self.keep_partial()
                 self.stop(completed=True)
                 if kind == 'error':
+                    if not self.answer and not self.input.get('1.0','end-1c').strip():
+                        self.input.insert('1.0', self.last_question)
                     self.append('\n'+value+'\n', 'error')
                 self.status.config(text=value, fg=MINT if kind == 'ok' else RED)
                 return
+        if batch:
+            self.append(''.join(batch))
         self.timer = self.after(40, self.receive)
 
     @staticmethod
@@ -381,9 +431,20 @@ class ChatDialog(tk.Toplevel):
         except Exception:
             target.put((session, 'Chưa nén được ngữ cảnh • lịch sử gốc vẫn còn'))
 
+    def keep_partial(self):
+        text = ''.join(self.answer)
+        if 'answer_start' in self.output.mark_names():
+            self.markdown(text, replace=True)
+        try:
+            self.store.keep_partial(self.turn, text)
+        except sqlite3.Error:
+            self.append('\nKhông lưu được phần trả lời đang viết.\n', 'error')
+
     def stop(self, completed=False):
         if self.cancel_event:
             self.cancel_event.set()
+            if not completed and self.answer:
+                self.keep_partial()
             self.cancel_event = None
             self.append('\n\n' if completed else '\nĐã dừng • Phản hồi chưa hoàn tất.\n', 'tool')
         if self.timer:

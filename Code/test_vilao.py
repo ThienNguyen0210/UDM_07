@@ -41,7 +41,7 @@ class VilaoTests(unittest.TestCase):
             self.assertEqual(args, ('POST', '/v1/chat/completions'))
             self.assertEqual(make.call_args.args[0], 'api.vilao.ai')
             self.assertEqual(fields['headers']['Authorization'], 'Bearer test-only')
-            self.assertEqual(json.loads(fields['body']), dict(model='demo/model', max_tokens=1024,
+            self.assertEqual(json.loads(fields['body']), dict(model='demo/model', max_tokens=16384,
                              stream=True, messages=[dict(role='user', content='Xin chào')]))
             conn.close.assert_called_once()
 

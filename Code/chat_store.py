@@ -24,6 +24,10 @@ class ChatStore:
                     question TEXT NOT NULL, symbol TEXT NOT NULL, observed TEXT NOT NULL,
                     answer TEXT, tools TEXT NOT NULL DEFAULT ''
                 );
+                CREATE TABLE IF NOT EXISTS partial_replies (
+                    turn_id INTEGER PRIMARY KEY REFERENCES turns(id) ON DELETE CASCADE,
+                    body TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS chat_memory (
                     conversation INTEGER PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
                     through_id INTEGER NOT NULL, summary TEXT NOT NULL
@@ -77,9 +81,16 @@ class ChatStore:
             if not result.rowcount:
                 raise sqlite3.DatabaseError('Session unavailable')
 
+    def keep_partial(self, turn, body):
+        with closing(self.connect()) as db, db:
+            db.execute("""INSERT OR REPLACE INTO partial_replies(turn_id,body)
+                          SELECT t.id, ? FROM turns t JOIN conversations c ON c.id=t.conversation
+                          WHERE t.id=? AND c.profile=? AND t.answer IS NULL""", (body, turn, self.profile))
+
     def messages(self, session):
         with closing(self.connect()) as db:
-            return db.execute('''SELECT t.* FROM turns t JOIN conversations c ON c.id=t.conversation
+            return db.execute('''SELECT t.*, p.body AS partial FROM turns t JOIN conversations c ON c.id=t.conversation
+                                 LEFT JOIN partial_replies p ON p.turn_id=t.id
                                  WHERE c.profile=? AND c.id=? ORDER BY t.id''',
                               (self.profile, session)).fetchall()
 

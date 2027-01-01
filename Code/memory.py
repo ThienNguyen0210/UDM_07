@@ -9,7 +9,7 @@ import threading
 
 MAX_CONTEXT = 300_000
 THRESHOLD = MAX_CONTEXT * 3 // 4
-OUTPUT = 1024
+OUTPUT = 16_384
 SUMMARY_OUTPUT = 4096
 KEEP_RECENT = 48_000
 _busy = set()
@@ -39,9 +39,11 @@ def size(messages, tools=()):
     return 16 + schema + sum(cost(item) for item in messages)
 
 
-def fit(messages, tools=(), output=OUTPUT):
+def fit(messages, tools=(), output=OUTPUT, *, continuation=False):
     """Preserve the system prompt, current question and all associated tool calls."""
-    last = max((i for i, m in enumerate(messages) if m['role'] == 'user'), default=0)
+    # The final continuation request belongs to the same exchange, including its tools.
+    original = messages[:-2] if continuation else messages
+    last = max((i for i, m in enumerate(original) if m['role'] == 'user'), default=0)
     head, tail = messages[:1], messages[last:]
     if last == 0:
         head = []
