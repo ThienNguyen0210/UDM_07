@@ -7,6 +7,8 @@ from tkinter import messagebox, scrolledtext, simpledialog
 
 from candles import local_time
 import markdown_view
+import memory
+from market_tools import TOOLS
 from chat_store import ChatStore
 from desktop import BG, GOLD, MINT, MUTED, PANEL, RED, TEXT
 from vilao import AnalysisError, chat, config_path, load_settings, market_prompt
@@ -22,6 +24,8 @@ class ChatDialog(tk.Toplevel):
         self.session = self.cancel_event = self.timer = None
         self.drafts = {}
         self.turn = None
+        self.memory_events = queue.SimpleQueue()
+        self.memory_timer = self.after(350, self.show_memory)
         self.path = config_path()
         self.title('Market Pulse   /   Trợ lý thị trường')
         self.transient(board)
@@ -83,6 +87,8 @@ class ChatDialog(tk.Toplevel):
         self.input.pack(fill='x', expand=True, side='left', padx=(4, 8))
         self.input.bind('<Return>', self.enter)
         self.input.bind('<Shift-Return>', self.newline)
+        self.meter = self.board.label(page, 'Ngữ cảnh tối đa 300.000 token', MUTED, 9)
+        self.meter.pack(side='bottom', anchor='w')
         self.status = self.board.label(page, 'Enter để gửi • Shift+Enter để xuống dòng', MUTED, 9)
         self.status.pack(side='bottom', anchor='w', pady=5)
         self.status.config(wraplength=430, justify='left')
@@ -98,6 +104,13 @@ class ChatDialog(tk.Toplevel):
         for name, color in [('user', GOLD), ('ai', MINT), ('tool', MUTED), ('error', RED)]:
             self.output.tag_configure(name, foreground=color, font=('Segoe UI', 10, 'bold'),
                                       spacing1=8, spacing3=3)
+
+    def show_memory(self):
+        while not self.memory_events.empty():
+            session, note = self.memory_events.get_nowait()
+            if self.session == session:
+                self.meter.config(text=note)
+        self.memory_timer = self.after(350, self.show_memory)
 
     def settings(self):
         return load_settings(self.path)
@@ -142,6 +155,7 @@ class ChatDialog(tk.Toplevel):
             self.drafts[self.session] = self.input.get('1.0', 'end-1c')
         self.session = None
         self.highlight()
+        self.meter.config(text='Ngữ cảnh tối đa 300.000 token')
         self.heading.config(text='Trò chuyện mới')
         self.status.config(text='Enter để gửi • Shift+Enter để xuống dòng', fg=MUTED)
         self.input.delete('1.0', 'end')
@@ -161,6 +175,7 @@ class ChatDialog(tk.Toplevel):
     def open_session(self, session):
         self.drafts[self.session] = self.input.get('1.0', 'end-1c')
         self.session = session
+        self.meter.config(text='Ngữ cảnh tối đa 300.000 token')
         self.status.config(text='Enter để gửi • Shift+Enter để xuống dòng', fg=MUTED)
         self.highlight()
         self.input.delete('1.0', 'end')
@@ -242,7 +257,6 @@ class ChatDialog(tk.Toplevel):
                 self.session = self.store.create(title)
                 self.heading.config(text=title[:20])
                 self.append('', reset=True)
-            context = self.store.context(self.session)
             self.turn = self.store.begin(self.session, question, symbol, observed)
             self.refresh_sessions()
         except sqlite3.Error:
@@ -258,20 +272,37 @@ class ChatDialog(tk.Toplevel):
         self.cancel_event = threading.Event()
         self.events = queue.SimpleQueue()
         self.answer, self.tools = [], []
-        messages = [dict(role='system', content=snapshot), *context, dict(role='user', content=question)]
+        messages = [dict(role='system', content=snapshot), dict(role='user', content=question)]
         address = b.feed.address if online and self.allow_tools.get() else None
-        threading.Thread(target=self.worker, args=(settings, messages, address, self.cancel_event,
-                                                    self.events), daemon=True).start()
+        args = (settings, messages, address, self.cancel_event, self.events, self.store,
+                self.session, self.memory_events)
+        threading.Thread(target=self.worker, args=args, daemon=True).start()
         self.timer = self.after(40, self.receive)
 
     @staticmethod
-    def worker(settings, messages, address, cancel, events):
+    def worker(settings, messages, address, cancel, events, store, session, memory_events):
+        def notify(note):
+            memory_events.put((session, note))
+
         try:
+            messages, state = memory.recall(store, session, messages)
+            schema = TOOLS if address else ()
+            count = memory.size(messages, schema)
+            if cancel.is_set():
+                return
+            if memory.size([messages[0], messages[-1]], schema) + memory.OUTPUT > memory.MAX_CONTEXT:
+                raise AnalysisError('Câu hỏi quá dài. Hãy rút ngắn và gửi lại.')
+            notify(f'Ngữ cảnh  ≈ {count:,} / 300.000 token')
+            if count >= memory.THRESHOLD:
+                memory.schedule(store, session, state, settings, notify)
+            messages = memory.fit(messages, schema)
             for event in chat(settings, messages, address, cancel):
                 if cancel.is_set():
                     return
                 events.put(event)
-            events.put(('ok', 'Đã lưu cuộc trò chuyện.'))
+            events.put(('ok', (count, settings)))
+        except ImportError:
+            events.put(('error', 'Cần cài thư viện trong Packaging/requirements.txt.'))
         except AnalysisError as exc:
             events.put(('error', str(exc)))
         except Exception:
@@ -302,9 +333,15 @@ class ChatDialog(tk.Toplevel):
                     self.status.config(text=value, fg=MUTED)
             else:
                 if kind == 'ok' and ''.join(self.answer).strip():
+                    count, settings = value
+                    value = 'Đã lưu cuộc trò chuyện.'
                     self.markdown(''.join(self.answer), replace=True)
                     try:
-                        self.store.finish(self.turn, ''.join(self.answer), '\n'.join(self.tools))
+                        answer = ''.join(self.answer)
+                        self.store.finish(self.turn, answer, '\n'.join(self.tools))
+                        if count >= memory.THRESHOLD - memory.OUTPUT - 32:
+                            args = (self.store, self.session, settings, self.memory_events)
+                            threading.Thread(target=self.check_threshold, args=args, daemon=True).start()
                     except sqlite3.Error:
                         kind, value = 'error', 'Không lưu được câu trả lời.'
                 elif kind == 'ok':
@@ -315,6 +352,16 @@ class ChatDialog(tk.Toplevel):
                 self.status.config(text=value, fg=MINT if kind == 'ok' else RED)
                 return
         self.timer = self.after(40, self.receive)
+
+    @staticmethod
+    def check_threshold(store, session, settings, target):
+        try:
+            current = [dict(role='system', content=''), dict(role='user', content='')]
+            messages, state = memory.recall(store, session, current)
+            if memory.size(messages) >= memory.THRESHOLD:
+                memory.schedule(store, session, state, settings, lambda note: target.put((session, note)))
+        except Exception:
+            target.put((session, 'Chưa nén được ngữ cảnh • lịch sử gốc vẫn còn'))
 
     def stop(self, completed=False):
         if self.cancel_event:
@@ -329,5 +376,6 @@ class ChatDialog(tk.Toplevel):
         self.status.config(text='Đã dừng nhận nội dung.', fg=GOLD)
 
     def close(self):
+        self.after_cancel(self.memory_timer)
         self.stop()
         self.destroy()

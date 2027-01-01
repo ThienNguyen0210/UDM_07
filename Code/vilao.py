@@ -11,6 +11,7 @@ import time
 
 from candles import local_time
 from market_tools import TOOLS, MarketTools
+import memory
 
 HOST = 'api.vilao.ai'
 ENDPOINT = '/v1/chat/completions'
@@ -117,9 +118,19 @@ def stream_chunks(response, cancel):
         yield json.loads(payload)
 
 
-def completion(settings, messages, cancel, tools=False):
+def completion(settings, messages, cancel, tools=False, *, output=memory.OUTPUT, summary=False):
     settings.validate()
-    body = dict(model=settings.model, messages=messages, max_tokens=1024, stream=settings.stream)
+    if cancel.is_set():
+        return
+    if summary:
+        if memory.size(messages) + output > memory.MAX_CONTEXT:
+            raise AnalysisError('Bản tóm tắt vượt giới hạn ngữ cảnh.')
+    else:
+        try:
+            messages = memory.fit(messages, TOOLS if tools else (), output)
+        except ValueError as exc:
+            raise AnalysisError('Dữ liệu của lượt hiện tại vượt 300.000 token. Hãy thu hẹp câu hỏi.') from exc
+    body = dict(model=settings.model, messages=messages, max_tokens=output, stream=settings.stream)
     if tools:
         body.update(tools=TOOLS, tool_choice='auto')
     conn = http.client.HTTPSConnection(HOST, timeout=35)

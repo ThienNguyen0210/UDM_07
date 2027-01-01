@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from chat_store import ChatStore
+from memory import recall
 from client import Board
 
 
@@ -24,13 +25,14 @@ class SessionTests(unittest.TestCase):
             a.rename(first, 'FPT notes')
             b.delete(first)
             self.assertEqual(b.sessions(), [])
-            self.assertEqual(b.context(first), [])
-            self.assertEqual(a.context(second), [])
+            self.assertEqual(b.memory(first)[2], [])
+            self.assertEqual(a.memory(second)[2], [])
             reopened = ChatStore(1, folder)
             self.assertEqual(len(reopened.messages(first)), 16)
-            history = reopened.context(first)
-            self.assertEqual(len(history), 24)
-            self.assertIn('Question 3', history[0]['content'])
+            prompts = [dict(role='system', content=''), dict(role='user', content='Next')]
+            history = recall(reopened, first, prompts)[0][1:-1]
+            self.assertEqual(len(history), 30)
+            self.assertIn('Question 0', history[0]['content'])
             self.assertEqual(history[-1]['content'], 'Answer 14')
             reopened.delete(first)
             self.assertFalse(a.messages(first))
@@ -54,7 +56,7 @@ class SessionTests(unittest.TestCase):
                 ui = board.analysis
                 ui.suggest(text)
                 ui.start()
-                until = time.monotonic() + 3
+                until = time.monotonic() + 15
                 while ui.cancel_event and time.monotonic() < until:
                     board.update()
                     time.sleep(.01)

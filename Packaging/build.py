@@ -34,13 +34,19 @@ def build(version):
     compiler = os.environ.get('ISCC') or shutil.which('ISCC') or r'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
     if not Path(compiler).is_file():
         sys.exit('Set ISCC to the path of the Inno Setup compiler (ISCC.exe)')
+    # Prime and bundle the verified tokenizer vocabulary for offline use.
+    import tiktoken
+    cache = BUILD / 'tokens'
+    os.environ['TIKTOKEN_CACHE_DIR'] = str(cache)
+    tiktoken.get_encoding('o200k_base')
     logo = icon()
     metadata = BUILD / 'version.txt'
     metadata.write_text(version, encoding='ascii')
     subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--windowed',
                     '--onedir', '--log-level', 'WARN', '--name', 'MarketPulse', '--specpath', str(BUILD),
                     '--icon', str(logo), '--add-data', f'{logo};.', '--add-data', f'{metadata};.',
-                    str(ROOT / 'Code/app.py')], check=True)
+                    '--add-data', f'{cache};tokens', '--hidden-import', 'tiktoken_ext.openai_public',
+                    '--collect-submodules', 'mistune', str(ROOT / 'Code/app.py')], check=True)
     subprocess.run([compiler, '/Qp', '/DAppVersion=' + version, 'Packaging/installer.iss'], check=True)
     print(ROOT / 'dist/MarketPulse-Setup.exe')
 

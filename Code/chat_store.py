@@ -24,6 +24,10 @@ class ChatStore:
                     question TEXT NOT NULL, symbol TEXT NOT NULL, observed TEXT NOT NULL,
                     answer TEXT, tools TEXT NOT NULL DEFAULT ''
                 );
+                CREATE TABLE IF NOT EXISTS chat_memory (
+                    conversation INTEGER PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+                    through_id INTEGER NOT NULL, summary TEXT NOT NULL
+                );
                 CREATE INDEX IF NOT EXISTS turn_lookup ON turns(conversation, id);
             ''')
 
@@ -63,29 +67,43 @@ class ChatStore:
 
     def finish(self, turn, answer, tools):
         with closing(self.connect()) as db, db:
+            # A second window may finish an older pending turn after compaction.
+            db.execute('''DELETE FROM chat_memory WHERE through_id >= ? AND conversation IN
+                          (SELECT t.conversation FROM turns t JOIN conversations c ON c.id=t.conversation
+                           WHERE t.id=? AND c.profile=?)''', (turn, turn, self.profile))
             result = db.execute('''UPDATE turns SET answer=?,tools=? WHERE id=? AND conversation IN
                                    (SELECT id FROM conversations WHERE profile=?)''',
                                 (answer, tools, turn, self.profile))
             if not result.rowcount:
                 raise sqlite3.DatabaseError('Session unavailable')
 
-    def messages(self, session, completed_only=False):
-        sql = '''SELECT t.* FROM turns t JOIN conversations c ON c.id=t.conversation
-                 WHERE c.profile=? AND c.id=?'''
-        if completed_only:
-            sql += ' AND t.answer IS NOT NULL ORDER BY t.id DESC LIMIT 12'
-        else:
-            sql += ' ORDER BY t.id'
+    def messages(self, session):
         with closing(self.connect()) as db:
-            return db.execute(sql, (self.profile, session)).fetchall()
+            return db.execute('''SELECT t.* FROM turns t JOIN conversations c ON c.id=t.conversation
+                                 WHERE c.profile=? AND c.id=? ORDER BY t.id''',
+                              (self.profile, session)).fetchall()
 
-    def context(self, session):
-        pairs = []
-        remaining = 24000
-        for row in self.messages(session, completed_only=True):
-            question = f"[Đang xem {row['symbol']}, dữ liệu {row['observed']}] {row['question']}"
-            remaining -= len(question) + len(row['answer'])
-            if remaining < 0:
-                break
-            pairs.append([dict(role='user', content=question), dict(role='assistant', content=row['answer'])])
-        return [item for pair in reversed(pairs) for item in pair]
+    def memory(self, session):
+        with closing(self.connect()) as db:
+            db.execute('BEGIN')
+            head = db.execute("""SELECT m.through_id, m.summary FROM chat_memory m
+                                 JOIN conversations c ON c.id=m.conversation
+                                 WHERE c.profile=? AND c.id=?""", (self.profile, session)).fetchone()
+            cursor, summary = tuple(head) if head else (0, '')
+            rows = db.execute("""SELECT t.* FROM turns t JOIN conversations c ON c.id=t.conversation
+                                 WHERE c.profile=? AND c.id=? AND t.id>? AND t.answer IS NOT NULL
+                                 ORDER BY t.id""", (self.profile, session, cursor)).fetchall()
+            return cursor, summary, rows
+
+    def save_memory(self, session, expected, through, summary):
+        with closing(self.connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute("""SELECT COALESCE(m.through_id,0) FROM conversations c
+                                LEFT JOIN chat_memory m ON c.id=m.conversation
+                                JOIN turns t ON t.conversation=c.id AND t.answer IS NOT NULL
+                                WHERE c.id=? AND c.profile=? AND t.id=?""",
+                             (session, self.profile, through)).fetchone()
+            if not row or row[0] != expected or through <= expected or not summary.strip():
+                return False
+            db.execute('INSERT OR REPLACE INTO chat_memory VALUES (?,?,?)', (session, through, summary))
+            return True

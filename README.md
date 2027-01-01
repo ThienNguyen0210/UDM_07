@@ -33,7 +33,11 @@ Mở **✦ Chat AI** (`Ctrl+I`) và nhập trực tiếp ở ô dưới cùng. *
 Cấu hình riêng trong `.env` theo [.env.example](.env.example): `VILAO_API_KEY`, `VILAO_MODEL` và `VILAO_STREAM=true` hoặc `false`. Windows dùng `%LOCALAPPDATA%\MarketPulse\.env`; bản mã nguồn dùng `.env` ở thư mục gốc. Ứng dụng đọc lại khi gửi, không hiển thị khóa trên giao diện. Nếu đã lưu từ bản trước, tiếp tục dùng tệp đó.
 
 - **+ Trò chuyện mới** (`Ctrl+N`), chọn phiên, đổi tên hoặc xóa ở cột trái. Gõ câu hỏi bên phải, **Enter** gửi, **Shift+Enter** xuống dòng. **Dừng** ngừng hiển thị phản hồi. Các lượt chưa hoàn tất không được gửi lại làm ngữ cảnh.
-- SQLite tại `%LOCALAPPDATA%\MarketPulse\chat.sqlite3` lưu tin nhắn trên máy theo tài khoản Windows và hồ sơ cửa sổ demo. Đây là dữ liệu văn bản cục bộ. Chỉ gửi tới Vilao khi bạn bấm Gửi, gồm câu hỏi, tối đa 12 lượt hoàn tất gần nhất của phiên (24.000 ký tự), thống kê bảng và dữ liệu mã đang xem. Có thể phát sinh chi phí API. Xóa phiên chỉ xóa bản lưu trên máy.
+- SQLite tại `%LOCALAPPDATA%\MarketPulse\chat.sqlite3` lưu tin nhắn trên máy theo tài khoản Windows và hồ sơ cửa sổ demo. Đây là dữ liệu văn bản cục bộ. Chỉ gửi tới Vilao khi bạn bấm Gửi, gồm câu hỏi, ngữ cảnh phiên đang chọn, thống kê bảng và dữ liệu mã đang xem. Có thể phát sinh chi phí API. Xóa phiên chỉ xóa bản lưu trên máy.
+
+### Ngữ cảnh và nén tự động
+
+Ngân sách mỗi yêu cầu là **300.000 token** (gồm hướng dẫn, hội thoại, câu hỏi, công cụ và chỗ cho phản hồi). Ứng dụng ước tính bằng `o200k_base`; cách đếm và giới hạn thật còn tùy model Vilao. Không còn giới hạn 12 lượt/24.000 ký tự. Khi đạt **225.000 token (75%)**, ứng dụng gọi thêm API Vilao ở luồng nền để tóm tắt các lượt cũ, song song với câu trả lời. Mỗi phiên chỉ nén một lần tại một thời điểm. Khi thành công, lần gửi tiếp theo dùng tóm tắt và các lượt gần nhất. Bản gốc vẫn nằm trong SQLite. Nếu lỗi, bản tóm tắt trước được giữ và ứng dụng có thể thử lại vào lượt sau. Khi chạm trần, các cặp hỏi–đáp cũ nhất được bỏ khỏi yêu cầu trước khi gửi; câu hỏi hiện tại và kết quả công cụ không bị cắt giữa chừng. Nén có thể phát sinh phí API.
 
 ### Công cụ dữ liệu cho LLM
 
