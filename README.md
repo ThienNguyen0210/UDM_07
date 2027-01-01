@@ -26,6 +26,8 @@ Chạy `py -3 Code/app.py` để vào thẳng bảng giá phóng to. Ứng dụn
 
 ## Trò chuyện với Pulse AI
 
+Tin nhắn AI hỗ trợ tiêu đề, chữ đậm/nghiêng, danh sách, trích dẫn, bảng và khối mã Markdown. Khi bật Stream, văn bản hiện dần và được định dạng sau khi nhận đủ. Tin nhắn gốc vẫn được lưu để xem lại.
+
 Mở **✦ Chat AI** (`Ctrl+I`) và nhập trực tiếp ở ô dưới cùng. **Enter** gửi, **Shift+Enter** xuống dòng. Có thể chat trong lúc đợi bảng giá; công cụ dữ liệu hoạt động khi TCP đã kết nối. Nếu thiếu cấu hình, ứng dụng giữ lại câu hỏi.
 
 Cấu hình riêng trong `.env` theo [.env.example](.env.example): `VILAO_API_KEY`, `VILAO_MODEL` và `VILAO_STREAM=true` hoặc `false`. Windows dùng `%LOCALAPPDATA%\MarketPulse\.env`; bản mã nguồn dùng `.env` ở thư mục gốc. Ứng dụng đọc lại khi gửi, không hiển thị khóa trên giao diện. Nếu đã lưu từ bản trước, tiếp tục dùng tệp đó.
@@ -58,7 +60,7 @@ Trên Windows, các menu nằm ngay trên thanh tiêu đề tối. Kéo vùng tr
 
 **Đồng hồ TCP trên Server** hiển thị số Client, tin/s và KiB/s mỗi giây. Bộ đếm cộng từng bản sao snapshot và update sau khi ghi vào luồng TCP và chờ `drain()`, gồm LF, không tính gói lịch sử. Đây là số liệu phía gửi; bảng kiểm thử bên dưới chỉ đếm update ở phía nhận.
 
-Cần Python 3.10+ có Tkinter và Internet trên Server. Không cần cài thư viện ngoài. Tại thư mục gốc, bấm **Demo.bat** hoặc chạy `py -3 Code/server.py --demo`.
+Cần Python 3.10+ có Tkinter và Internet trên Server. Bản chạy từ mã nguồn: cài thư viện chat bằng `py -3 -m pip install -r Packaging/requirements.txt`. Tại thư mục gốc, bấm **Demo.bat** hoặc chạy `py -3 Code/server.py --demo`.
 
 1. Đợi Server tải bảng thật. Ba Client tự mở thành ba tiến trình riêng. Bấm **Bảng giá** để xem mã, giá, thay đổi, %, khối lượng và ngày giờ nguồn (UTC+7). So sánh cùng số bản tin giữa các Client.
 2. Đổi **Mã** từ 12 sang 30 và **Hz** từ 2 sang 5, bấm **Áp dụng**. Server hỗ trợ 1–200 mã và 1–30 lần gửi/giây. Mỗi lần đổi cấu hình tạo snapshot mới, giữ kết nối cũ.

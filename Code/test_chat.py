@@ -40,7 +40,7 @@ class SessionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LOCALAPPDATA=folder), \
                 patch('chat_ui.config_path', return_value=Path(folder)/'.env'), \
                 patch('chat_ui.chat') as provider:
-            provider.side_effect = lambda *args: iter([('text', 'Đã nhận '), ('text', 'FPT')])
+            provider.side_effect = lambda *args: iter([('text', '**Đã nhận '), ('text', 'FPT**')])
             board = Board(autoconnect=False)
             errors = []
             board.report_callback_exception = lambda typ, exc, tb: errors.append(str(exc))
@@ -76,7 +76,8 @@ class SessionTests(unittest.TestCase):
                 self.assertEqual(ui.session, session)
                 messages = ask('Còn thanh khoản?')
                 self.assertEqual([m['role'] for m in messages], ['system', 'user', 'assistant', 'user'])
-                self.assertEqual(messages[2]['content'], 'Đã nhận FPT')
+                self.assertEqual(messages[2]['content'], '**Đã nhận FPT**')
+                self.assertTrue(ui.output.tag_ranges('strong'))
                 ui.new()
                 board.feed = None
                 self.assertEqual(len(ask('Phiên khác')), 2)

@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import messagebox, scrolledtext, simpledialog
 
 from candles import local_time
+import markdown_view
 from chat_store import ChatStore
 from desktop import BG, GOLD, MINT, MUTED, PANEL, RED, TEXT
 from vilao import AnalysisError, chat, config_path, load_settings, market_prompt
@@ -93,6 +94,7 @@ class ChatDialog(tk.Toplevel):
                                                wrap='word', bd=0, padx=10, pady=8, spacing2=4,
                                                width=30, height=5, state='disabled')
         self.output.pack(fill='both', expand=True, pady=6)
+        markdown_view.configure(self.output)
         for name, color in [('user', GOLD), ('ai', MINT), ('tool', MUTED), ('error', RED)]:
             self.output.tag_configure(name, foreground=color, font=('Segoe UI', 10, 'bold'),
                                       spacing1=8, spacing3=3)
@@ -107,6 +109,15 @@ class ChatDialog(tk.Toplevel):
         self.output.insert('end', text, tag or '')
         self.output.see('end')
         self.output.config(state='disabled')
+
+    def markdown(self, source, replace=False):
+        self.output.config(state='normal')
+        if replace:
+            self.output.delete('answer_start', 'end-1c')
+            self.output.mark_unset('answer_start')
+        markdown_view.render(self.output, source)
+        self.output.config(state='disabled')
+        self.output.see('end')
 
     def refresh_sessions(self):
         self.ids = []
@@ -165,7 +176,8 @@ class ChatDialog(tk.Toplevel):
                 self.append('Phản hồi chưa hoàn tất.\n', 'error')
             else:
                 self.append('Pulse AI\n', 'ai')
-                self.append(row['answer']+'\n\n')
+                self.markdown(row['answer'])
+                self.append('\n')
 
     def rename(self):
         if self.session and not self.cancel_event:
@@ -275,6 +287,8 @@ class ChatDialog(tk.Toplevel):
             if kind == 'text':
                 if not self.answer:
                     self.append('Pulse AI\n', 'ai')
+                    self.output.mark_set('answer_start', 'end-1c')
+                    self.output.mark_gravity('answer_start', 'left')
                 self.answer.append(value)
                 self.append(value)
             elif kind == 'progress':
@@ -282,9 +296,13 @@ class ChatDialog(tk.Toplevel):
             elif kind == 'tool':
                 self.status.config(text='AI đang tổng hợp dữ liệu…', fg=GOLD)
                 self.tools.append(value)
-                self.append('\n'+value+'\n', 'tool')
+                if not self.answer:
+                    self.append('\n'+value+'\n', 'tool')
+                else:
+                    self.status.config(text=value, fg=MUTED)
             else:
                 if kind == 'ok' and ''.join(self.answer).strip():
+                    self.markdown(''.join(self.answer), replace=True)
                     try:
                         self.store.finish(self.turn, ''.join(self.answer), '\n'.join(self.tools))
                     except sqlite3.Error:
