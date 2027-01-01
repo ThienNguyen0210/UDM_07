@@ -76,6 +76,7 @@ class Workspace(Board):
 
     def start_local(self):
         self.local_port = None
+        self.loading.wait('Đang tải bảng giá từ VNDIRECT')
         self.state_text('Đang tải VNDIRECT…', GOLD)
         self.footer.config(text='Đang mở máy chủ nội bộ và tải bảng giá…', fg=GOLD)
         self.server_text.set('Đang kết nối VNDIRECT…')

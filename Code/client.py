@@ -12,6 +12,7 @@ from charts import Chart, GRID
 from feed import Feed
 from watchlist import Watchlist
 from navigation import Navigation
+from loading import LoadingCard
 from protocol import HOST, PORT
 
 
@@ -124,6 +125,7 @@ class Board(tk.Tk):
         self.table.pack(fill='both', expand=True)
         self.table.bind('<Button-1>', self.pick)
         self.table.bind('<Double-Button-1>', self.open_chart)
+        self.loading = LoadingCard(self)
         self.nav = Navigation(self)
         self.nav.pack(fill='x', before=header)
         self.bind('<Configure>', self.resize, add='+')
@@ -160,6 +162,7 @@ class Board(tk.Tk):
         self.status.config(text='●  '+text, fg=color)
 
     def error(self, message):
+        self.loading.finish()
         self.state_text('Thất bại', RED)
         self.footer.config(text=str(message)[:100], fg=RED)
         if not self.net.winfo_manager():
@@ -276,6 +279,7 @@ class Board(tk.Tk):
         self.refresh_table()
         for label in (self.name, self.price, self.delta, self.info, self.stamp):
             label.config(text='')
+        self.loading.wait('Đang kết nối và nhận bảng giá ban đầu')
         self.state_text('Đang kết nối', GOLD)
         self.footer.config(text='Đang chờ snapshot…', fg=MUTED)
         self.toggle.config(text='Ngắt', command=self.disconnect, bg=GRID, fg=RED)
@@ -286,6 +290,7 @@ class Board(tk.Tk):
         self.feed.start()
 
     def disconnect(self):
+        self.loading.finish()
         if self.feed:
             self.feed.cancel()
             self.feed = None
@@ -365,6 +370,10 @@ class Board(tk.Tk):
         if self.symbol not in (r['symbol'] for r in packet['rows']):
             self.symbol = packet['rows'][0]['symbol']
         history, failed = self.source.history_for(self.symbol)
+        if self.feed and not self.full_table and not history and not failed:
+            self.loading.wait(f'Đang tải lịch sử giao dịch của {self.symbol}')
+        else:
+            self.loading.finish()
         key = (packet['fetched'], self.symbol, len(packet['rows']), len(history), failed)
         if self.dirty or key != self.last_data:
             self.last_data, self.dirty = key, False

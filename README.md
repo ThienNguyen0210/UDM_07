@@ -24,6 +24,10 @@ Mở **MarketPulse-Setup.exe** rồi chọn Install. Trình cài tạo shortcut 
 
 Chạy `py -3 Code/app.py` để vào thẳng bảng giá phóng to. Ứng dụng tự khởi động một tiến trình Server riêng trên cổng TCP cục bộ còn trống và đóng tiến trình đó khi thoát. Nút **Máy chủ** hiển thị địa chỉ, tốc độ và điều chỉnh 1–200 mã, 1–30 Hz. **File → Mở demo 3 Client** chạy bản demo độc lập. Nếu nguồn bị lỗi khi mở, bấm **Thử lại**.
 
+## Khi dữ liệu tải chậm
+
+Nếu sau 0,8 giây vẫn chưa nhận được bảng giá hoặc lịch sử của mã đang xem, một thẻ **Đang tải dữ liệu...** hiển thị tiến trình. Thẻ tự đóng khi tải xong, gặp lỗi hoặc ngắt kết nối. Chọn **Ẩn** để tiếp tục dùng ứng dụng trong lúc tải.
+
 ## Thanh menu desktop
 
 Trên Windows, các menu nằm ngay trên thanh tiêu đề tối. Kéo vùng trống cạnh menu để di chuyển cửa sổ hoặc nhấp đúp để phóng to/khôi phục. Các nút thu nhỏ, phóng to và đóng nằm bên phải.
