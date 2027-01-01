@@ -94,7 +94,7 @@ class MarketTools:
 
     def run(self, name, arguments):
         try:
-            if not isinstance(arguments, str) or len(arguments) > 4096:
+            if not isinstance(arguments, str):
                 raise ValueError
             args = json.loads(arguments)
             schema = next((t['function']['parameters'] for t in TOOLS if t['function']['name'] == name), None)

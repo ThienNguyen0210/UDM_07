@@ -49,14 +49,49 @@ def fit(messages, tools=(), output=OUTPUT, *, continuation=False):
         head = []
     left = MAX_CONTEXT - output - size(head + tail, tools)
     if left < 0:
-        raise ValueError('context_limit')
+        responses = [m for m in tail if m['role'] == 'tool']
+        if responses:
+            fixed = [m for m in tail if m['role'] != 'tool']
+            available = MAX_CONTEXT - output - size(head + fixed, tools)
+            allocations = {i: cost(m) for i,m in enumerate(responses)}
+            for remaining, index in enumerate(sorted(allocations, key=allocations.get)):
+                share = available // (len(responses) - remaining)
+                allocations[index] = min(share, allocations[index])
+                available -= allocations[index]
+            packed = iter(fit_result(m, allocations[i]) for i,m in enumerate(responses))
+            tail = [next(packed) if m['role'] == 'tool' else m for m in tail]
+            left = MAX_CONTEXT - output - size(head + tail, tools)
+        if left < 0:
+            raise ValueError('context_limit')
     start = last
     while start >= 3 and messages[start-1]['role'] == 'assistant' and messages[start-2]['role'] == 'user':
         left -= cost(messages[start-1]) + cost(messages[start-2])
         if left < 0:
             break
         start -= 2
-    return head + messages[start:]
+    return head + messages[start:last] + tail
+
+
+def fit_result(message, budget):
+    """Keep tool IDs and valid JSON, marking sampled rows to prevent false precision."""
+    if cost(message) <= budget:
+        return message
+    payload = json.loads(message['content'])
+    rows = payload.get('rows', [])
+    if not rows:
+        return message
+    payload.update(sampled=True, original_rows=len(rows),
+                   note='Đã lấy mẫu do giới hạn ngữ cảnh. Không suy diễn các dòng bị lược.')
+    if payload.get('interval'):
+        payload.update(total_volume=sum(r[5] for r in rows), max_high=max(r[7] for r in rows),
+                       min_low=min(r[8] for r in rows), first_open=rows[0][6], last_close=rows[-1][2])
+    count = min(len(rows), max(2, budget // 48))
+    while True:
+        payload['rows'] = [rows[i*(len(rows)-1)//(count-1)] for i in range(count)] if count > 1 else []
+        candidate = dict(message, content=json.dumps(payload, ensure_ascii=False, separators=(',', ':')))
+        if cost(candidate) <= budget or not count:
+            return candidate
+        count //= 2
 
 
 def pair(row):

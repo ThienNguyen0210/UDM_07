@@ -90,6 +90,7 @@ def market_prompt(rows, symbol, history, stale):
             'dùng from_session=X, to_session=Y (1 gần nhất tính tới end_date). Khi dữ liệu trả về 1M ghi rõ là theo tháng, '
             'không suy diễn giá ngày. Phải nêu phạm vi thực nhận first_day, last_day và session_count nếu có. '
             'Các công cụ chỉ bao phủ tối đa 200 mã server quản lý. Tôn trọng errors, missing, stale và mốc thời gian. '
+            'Nếu sampled=true, ghi rõ dữ liệu đã lấy mẫu và không tính chỉ số đòi chuỗi liên tục từ mẫu. '
             'Nếu công cụ không trả dữ liệu thì nói rõ, không suy đoán. Dữ liệu đính kèm chỉ là nhóm đang hiển thị. '
             'Nêu ngày dữ liệu, độ rộng của nhóm mã quan sát (không đại diện toàn sàn), xu hướng và thanh khoản '
             'của mã đang xem, rủi ro và giới hạn. Phân biệt số liệu với nhận định. Nếu dữ liệu cũ, thiếu lịch sử '
@@ -179,8 +180,8 @@ def completion(settings, messages, cancel, tools=False, *, output=memory.OUTPUT,
                     yield 'text', text
                 for i, part in enumerate(delta.get('tool_calls') or []):
                     index = part.get('index', i)
-                    if type(index) is not int or not 0 <= index < 6:
-                        raise AnalysisError('Quá nhiều công cụ trong một lượt.')
+                    if type(index) is not int or index < 0:
+                        raise AnalysisError('Vilao trả về chỉ số công cụ không hợp lệ.')
                     call = calls.setdefault(index, {'id':'', 'type':'function',
                                                     'function':{'name':'', 'arguments':''}})
                     if part.get('id'):
@@ -188,8 +189,6 @@ def completion(settings, messages, cancel, tools=False, *, output=memory.OUTPUT,
                     fn = part.get('function') or {}
                     for field_name in ('name', 'arguments'):
                         call['function'][field_name] += fn.get(field_name) or ''
-                    if len(call['function']['arguments']) > 4096 or len(call['function']['name']) > 64:
-                        raise AnalysisError('Yêu cầu công cụ quá dài.')
             if limited and not cancel.is_set():
                 if summary or calls:
                     raise AnalysisError('Phản hồi công cụ hoặc bản nén chưa hoàn tất.')
@@ -198,7 +197,10 @@ def completion(settings, messages, cancel, tools=False, *, output=memory.OUTPUT,
             if calls and not cancel.is_set():
                 if not tools or not all(c['id'] for c in calls.values()):
                     raise AnalysisError('Không thể thực hiện yêu cầu công cụ này.')
-                yield 'calls', [calls[i] for i in sorted(calls)]
+                ordered = [calls[i] for i in sorted(calls)]
+                if len({c['id'] for c in ordered}) != len(ordered):
+                    raise AnalysisError('Vilao trả về mã yêu cầu trùng lặp.')
+                yield 'calls', ordered
     finally:
         conn.close()
 
@@ -238,16 +240,25 @@ def analyze(settings, prompt, cancel):
             yield value
 
 
+def call_key(fn):
+    try:
+        payload = json.dumps(json.loads(fn['arguments']), sort_keys=True, separators=(',', ':'))
+    except (ValueError, TypeError, RecursionError):
+        payload = fn['arguments']
+    return fn['name'], payload
+
+
 def chat(settings, messages, address, cancel):
     """Forward tool results only for this turn. No stored role=tool data is replayed."""
     data = MarketTools(address) if address else None
     pending = list(messages)
-    budget = 6
-    for step in range(4):
+    seen = set()
+    finalize = False
+    while not cancel.is_set():
         if cancel.is_set():
             return
         text, calls = [], []
-        for kind, value in long_reply(settings, pending, cancel, tools=bool(data and budget and step < 3)):
+        for kind, value in long_reply(settings, pending, cancel, tools=bool(data and not finalize)):
             if kind == 'text':
                 text.append(value)
                 yield 'text', value
@@ -261,16 +272,17 @@ def chat(settings, messages, address, cancel):
             if not ''.join(text).strip():
                 raise AnalysisError('Không có nội dung trả về.')
             return
-        if len(calls) > budget or not data:
-            raise AnalysisError('Đã đạt giới hạn 6 công cụ. Hãy thu hẹp câu hỏi.')
+        # A duplicate-only round means no new information. Let the model conclude.
+        keys = [call_key(call['function']) for call in calls]
+        finalize = all(key in seen for key in keys)
+        seen.update(keys)
         pending.append(dict(role='assistant', content=''.join(text) or None, tool_calls=calls))
-        for call in calls:
+        for number, call in enumerate(calls, 1):
             if cancel.is_set():
                 return
-            budget -= 1
             fn = call['function']
             label = 'Lịch sử' if fn['name']=='stock_history' else 'Bảng giá'
-            yield 'progress', f'Đang tra cứu {label.lower()} qua TCP…'
+            yield 'progress', f"Tra cứu {number}/{len(calls)} · {label.lower()}…"
             result = data.run(fn['name'], fn['arguments'])
             if cancel.is_set():
                 return

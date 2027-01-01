@@ -41,7 +41,7 @@ Cấu hình riêng trong `.env` theo [.env.example](.env.example): `VILAO_API_KE
 
 ### Ngữ cảnh và nén tự động
 
-Ngân sách mỗi yêu cầu là **300.000 token** (gồm hướng dẫn, hội thoại, câu hỏi, công cụ và chỗ cho phản hồi). Ứng dụng ước tính bằng `o200k_base`; cách đếm và giới hạn thật còn tùy model Vilao. Không còn giới hạn 12 lượt/24.000 ký tự. Khi đạt **225.000 token (75%)**, ứng dụng gọi thêm API Vilao ở luồng nền để tóm tắt các lượt cũ, song song với câu trả lời. Mỗi phiên chỉ nén một lần tại một thời điểm. Khi thành công, lần gửi tiếp theo dùng tóm tắt và các lượt gần nhất. Bản gốc vẫn nằm trong SQLite. Nếu lỗi, bản tóm tắt trước được giữ và ứng dụng có thể thử lại vào lượt sau. Khi chạm trần, các cặp hỏi–đáp cũ nhất được bỏ khỏi yêu cầu trước khi gửi; câu hỏi hiện tại và kết quả công cụ không bị cắt giữa chừng. Nén có thể phát sinh phí API.
+Ngân sách mỗi yêu cầu là **300.000 token** (gồm hướng dẫn, hội thoại, câu hỏi, công cụ và chỗ cho phản hồi). Ứng dụng ước tính bằng `o200k_base`; cách đếm và giới hạn thật còn tùy model Vilao. Không còn giới hạn 12 lượt/24.000 ký tự. Khi đạt **225.000 token (75%)**, ứng dụng gọi thêm API Vilao ở luồng nền để tóm tắt các lượt cũ, song song với câu trả lời. Mỗi phiên chỉ nén một lần tại một thời điểm. Khi thành công, lần gửi tiếp theo dùng tóm tắt và các lượt gần nhất. Bản gốc vẫn nằm trong SQLite. Nếu lỗi, bản tóm tắt trước được giữ và ứng dụng có thể thử lại vào lượt sau. Khi chạm trần, các cặp hỏi–đáp cũ nhất được bỏ khỏi yêu cầu trước khi gửi; câu hỏi hiện tại được giữ nguyên; kết quả công cụ quá dài được thu gọn có ghi chú. Nén có thể phát sinh phí API.
 
 ### Công cụ dữ liệu cho LLM
 
@@ -56,7 +56,7 @@ Chọn model Vilao hỗ trợ OpenAI **function calling**. Bật **Công cụ** 
 
 Công cụ không bị giới hạn ở 180 phiên trên biểu đồ. Server đọc ngược theo từng trang, tới ngày đầu hoặc hết dữ liệu VNDIRECT. Tối đa 30.000 phiên/yêu cầu, tùy lịch niêm yết và dữ liệu có sẵn. Trên 2.000 phiên, AI nhận OHLCV tổng hợp tháng từ dữ liệu ngày, kèm số phiên và khoảng ngày thực. Muốn xem từng ngày hãy chọn khoảng hẹp hơn. Không hỗ trợ dữ liệu tick hoặc nến trong ngày.
 
-Client hiển thị kết quả tra cứu trong hội thoại. Mỗi lượt tối đa 6 lần gọi công cụ trong 3 vòng tra cứu, sau đó model tổng hợp. Dữ liệu thô của công cụ chỉ gửi trong lượt hiện tại. Các lượt tiếp theo dùng câu hỏi và câu trả lời đã lưu. Vilao có thể tính phí từng yêu cầu. Phạm vi 200 mã không đại diện cho toàn bộ thị trường. Nguồn có thể trễ hoặc chỉ cập nhật cuối phiên.
+Client hiển thị kết quả tra cứu trong hội thoại. Không đặt trần 6 lệnh hay 3 vòng tra cứu. Khi model chỉ lặp lại các truy vấn cũ, lượt kế tiếp sẽ tổng hợp từ dữ liệu đã có. Khi kết quả công cụ vượt ngân sách ngữ cảnh, ứng dụng lấy mẫu từng tập dữ liệu và đánh dấu `sampled=true`; không coi mẫu là toàn bộ chuỗi. Dữ liệu thô của công cụ chỉ gửi trong lượt hiện tại. Các lượt tiếp theo dùng câu hỏi và câu trả lời đã lưu. Vilao có thể tính phí từng yêu cầu. Phạm vi 200 mã không đại diện cho toàn bộ thị trường. Nguồn có thể trễ hoặc chỉ cập nhật cuối phiên.
 
 ## Khi dữ liệu tải chậm
 
