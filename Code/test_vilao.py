@@ -60,7 +60,7 @@ class VilaoTests(unittest.TestCase):
             self.assertEqual(conn.request.call_count, 2)
 
     def test_market_context_and_dialog(self):
-        with TemporaryDirectory() as folder, patch('analysis_ui.config_path', return_value=Path(folder)/'.env'):
+        with TemporaryDirectory() as folder, patch('chat_ui.config_path', return_value=Path(folder)/'.env'):
             board = Board(autoconnect=False)
             try:
                 board.open_analysis()

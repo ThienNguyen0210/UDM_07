@@ -80,7 +80,7 @@ def market_prompt(rows, symbol, history, stale):
             'ma_dang_xem': quote(current), 'phien_truoc': [quote(row) for row in earlier[-25:]],
             'tang_manh': [quote(r) for r in reversed(ordered) if r['change'] > 0][:5],
             'giam_manh': [quote(r) for r in ordered if r['change'] < 0][:5]}
-    return ('Phân tích ngắn gọn bằng tiếng Việt, văn bản thuần. Chỉ dùng dữ liệu VNDIRECT được cung cấp. '
+    return ('Bạn là Pulse AI. Trả lời câu hỏi và các câu hỏi tiếp theo bằng tiếng Việt. Dùng dữ liệu giá được cung cấp. '
             'Mỗi dòng: mã, thời điểm nguồn UTC+7, giá VND, thay đổi VND, giá tham chiếu, KL cổ phiếu, mở, cao, thấp. '
             'Nêu ngày dữ liệu, độ rộng của nhóm mã quan sát (không đại diện toàn sàn), xu hướng và thanh khoản '
             'của mã đang xem, rủi ro và giới hạn. Phân biệt số liệu với nhận định. Nếu dữ liệu cũ, thiếu lịch sử '
@@ -120,8 +120,17 @@ def stream_parts(response, cancel, deadline):
 
 
 def analyze(settings, prompt, cancel):
+    yield from request_text(settings, [dict(role='user', content=prompt)], cancel)
+
+
+def chat(settings, messages, address, cancel):
+    for text in request_text(settings, messages, cancel):
+        yield 'text', text
+
+
+def request_text(settings, messages, cancel):
     settings.validate()
-    body = json.dumps(dict(model=settings.model, messages=[dict(role='user', content=prompt)],
+    body = json.dumps(dict(model=settings.model, messages=messages,
                            max_tokens=1024, stream=settings.stream), ensure_ascii=False).encode('utf8')
     conn = http.client.HTTPSConnection(HOST, timeout=35)
     try:

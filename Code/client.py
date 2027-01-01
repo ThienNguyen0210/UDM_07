@@ -13,7 +13,7 @@ from feed import Feed
 from watchlist import Watchlist
 from navigation import Navigation
 from loading import LoadingCard
-from analysis_ui import AnalysisDialog
+from chat_ui import ChatDialog
 from protocol import HOST, PORT
 
 
@@ -52,7 +52,7 @@ class Board(tk.Tk):
         self.view = self.button(header, 'Bảng giá', self.switch_view)
         self.button(header, 'CSV', self.export)
         self.analysis = None
-        self.button(header, '✦ AI', self.open_analysis).config(fg=GOLD, bg=PANEL, padx=10)
+        self.button(header, '✦ Chat AI', self.open_analysis).config(fg=GOLD, bg=PANEL, padx=10)
         self.toggle = self.button(header, 'Kết nối', self.connect, 'right')
         self.button(header, 'TCP', self.network, 'right')
         self.status = self.label(header, '', MINT, 9)
@@ -217,7 +217,11 @@ class Board(tk.Tk):
             self.analysis.deiconify()
             self.analysis.lift()
         else:
-            self.analysis = AnalysisDialog(self)
+            try:
+                self.analysis = ChatDialog(self)
+            except (OSError, sqlite3.Error):
+                from tkinter.messagebox import showerror
+                showerror('Pulse AI', 'Không mở được cơ sở dữ liệu cuộc trò chuyện.', parent=self)
 
     def export(self):
         if not self.chart.bars:

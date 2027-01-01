@@ -24,12 +24,12 @@ Mở **MarketPulse-Setup.exe** rồi chọn Install. Trình cài tạo shortcut 
 
 Chạy `py -3 Code/app.py` để vào thẳng bảng giá phóng to. Ứng dụng tự khởi động một tiến trình Server riêng trên cổng TCP cục bộ còn trống và đóng tiến trình đó khi thoát. Nút **Máy chủ** hiển thị địa chỉ, tốc độ và điều chỉnh 1–200 mã, 1–30 Hz. **File → Mở demo 3 Client** chạy bản demo độc lập. Nếu nguồn bị lỗi khi mở, bấm **Thử lại**.
 
-## Phân tích thị trường bằng Vilao AI
+## Trò chuyện với Pulse AI
 
-Chọn một mã, chờ nạp lịch sử rồi bấm **✦ AI** hoặc `Ctrl+I`. Nhập **API key** và **Model ID** được tài khoản Vilao của bạn hỗ trợ (dạng `prefix/model-id`). Chọn **Stream** nếu muốn hiện câu trả lời theo từng phần. **Lưu .env** ghi cấu hình vào máy để lần sau tự điền. Bấm **Phân tích** để gửi yêu cầu cho mã đang chọn. **Dừng** chỉ dừng nhận kết quả ở ứng dụng.
+Chọn mã, mở **✦ Chat AI** (`Ctrl+I`). Trong **Cấu hình AI**, nhập API key và model ID Vilao của tài khoản cá nhân, chọn Stream nếu muốn xem kết quả từng phần và bấm **Lưu .env**. Bản Windows lưu `%LOCALAPPDATA%\MarketPulse\.env`, bản mã nguồn dùng `.env` ở thư mục gốc theo [.env.example](.env.example). API key nằm trong tệp văn bản cục bộ, không đưa lên Git.
 
-- Bản Windows: `%LOCALAPPDATA%\MarketPulse\.env`. Chạy từ mã nguồn: `.env` ở thư mục gốc (xem [.env.example](.env.example)). Hai cấu hình độc lập. Các biến: `VILAO_API_KEY`, `VILAO_MODEL`, `VILAO_STREAM=true` hoặc `false`. Tệp lưu dạng văn bản trên máy cá nhân, được Git bỏ qua.
-- Client gửi `POST https://api.vilao.ai/v1/chat/completions`, xác thực Bearer, `max_tokens=1024`, `stream` theo lựa chọn. Chỉ gửi khi người dùng yêu cầu. Dữ liệu gồm phiên của mã được chọn, tối đa 25 phiên trước đã tải, thống kê số mã tăng/giảm và các mã biến động mạnh trong bảng đang nhận. Kết quả mô tả nhóm mã tại lúc gửi, không phải toàn thị trường. Dùng API có thể phát sinh phí.
+- **+ Trò chuyện mới** (`Ctrl+N`), chọn phiên, đổi tên hoặc xóa ở cột trái. Gõ câu hỏi bên phải, **Enter** gửi, **Shift+Enter** xuống dòng. **Dừng** ngừng hiển thị phản hồi. Các lượt chưa hoàn tất không được gửi lại làm ngữ cảnh.
+- SQLite tại `%LOCALAPPDATA%\MarketPulse\chat.sqlite3` lưu tin nhắn trên máy theo tài khoản Windows và hồ sơ cửa sổ demo. Đây là dữ liệu văn bản cục bộ. Chỉ gửi tới Vilao khi bạn bấm Gửi, gồm câu hỏi, tối đa 12 lượt hoàn tất gần nhất của phiên (24.000 ký tự), thống kê bảng và dữ liệu mã đang xem. Có thể phát sinh chi phí API. Xóa phiên chỉ xóa bản lưu trên máy.
 
 ## Khi dữ liệu tải chậm
 
