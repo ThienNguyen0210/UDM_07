@@ -80,10 +80,16 @@ class ChatDialog(tk.Toplevel):
         composer = tk.Frame(page, bg=PANEL, padx=8, pady=6)
         composer.pack(side='bottom', fill='x')
         self.send = self.button(composer, 'Gửi  ↵', self.start, 'right', True)
+        scroll = tk.Scrollbar(composer, orient='vertical', width=10)
+        scroll.pack(side='right', fill='y', padx=(0, 8))
         self.input = tk.Text(composer, bg=PANEL, fg=TEXT, insertbackground=GOLD, wrap='word', bd=0,
+                             yscrollcommand=scroll.set,
                              font=('Segoe UI', 11), width=20, height=3, undo=False)
         self.input.pack(fill='x', expand=True, side='left', padx=(4, 8))
+        scroll.config(command=self.input.yview)
         self.input.bind('<Return>', self.enter)
+        self.input.bind('<<Modified>>', self.resize_input)
+        self.resize_job = None
         self.input.bind('<Shift-Return>', self.newline)
         self.meter = self.board.label(page, 'Ngữ cảnh tối đa 300.000 token', MUTED, 9)
         self.meter.pack(side='bottom', anchor='w')
@@ -98,10 +104,35 @@ class ChatDialog(tk.Toplevel):
                                                wrap='word', bd=0, padx=10, pady=8, spacing2=4,
                                                width=30, height=5, state='disabled')
         self.output.pack(fill='both', expand=True, pady=6)
+        self.output.bind('<Configure>', self.transcript_size)
         markdown_view.configure(self.output)
         for name, color in [('user', GOLD), ('ai', MINT), ('tool', MUTED), ('error', RED)]:
             self.output.tag_configure(name, foreground=color, font=('Segoe UI', 10, 'bold'),
                                       spacing1=8, spacing3=3)
+
+    def transcript_size(self, event):
+        indent = max(28, int(event.width * .17))
+        self.output.tag_configure('user', justify='right', lmargin1=indent, lmargin2=indent, rmargin=8)
+        self.output.tag_configure('question', justify='right', lmargin1=indent, lmargin2=indent,
+                                  rmargin=8, background='#273443', foreground=TEXT,
+                                  spacing1=5, spacing2=4, spacing3=5)
+        self.output.tag_configure('ai', justify='left', lmargin1=3, lmargin2=3)
+        self.output.tag_configure('response', justify='left', rmargin=16)
+
+    def resize_input(self, event):
+        if self.input.edit_modified():
+            self.input.edit_modified(False)
+            if self.resize_job is not None:
+                self.after_cancel(self.resize_job)
+            self.resize_job = self.after(70, self.adjust_input)
+
+    def adjust_input(self):
+        self.resize_job = None
+        height = min(8, max(3, self.winfo_height() // 95))
+        lines = int(self.input.index('end-1c').split('.')[0])
+        chars = int(self.input.count('1.0', 'end-1c', 'chars')[0] or 0) if self.input.compare('end-1c', '>', '1.0') else 0
+        columns = max(24, self.input.winfo_width() // 9)
+        self.input.configure(height=min(height, max(3, lines, chars // columns + 1)))
 
     def show_memory(self):
         while not self.memory_events.empty():
@@ -114,21 +145,25 @@ class ChatDialog(tk.Toplevel):
         return load_settings(self.path)
 
     def append(self, text, tag=None, reset=False):
+        follow = reset or self.output.yview()[1] >= .98 or tag == 'question'
         self.output.config(state='normal')
         if reset:
             self.output.delete('1.0', 'end')
-        self.output.insert('end', text, tag or '')
-        self.output.see('end')
+        self.output.insert('end', text, tag or 'response')
+        if follow:
+            self.output.see('end')
         self.output.config(state='disabled')
 
     def markdown(self, source, replace=False):
+        follow = self.output.yview()[1] >= .98
         self.output.config(state='normal')
         if replace:
             self.output.delete('answer_start', 'end-1c')
             self.output.mark_unset('answer_start')
         markdown_view.render(self.output, source)
         self.output.config(state='disabled')
-        self.output.see('end')
+        if follow:
+            self.output.see('end')
 
     def refresh_sessions(self):
         self.ids = []
@@ -183,7 +218,7 @@ class ChatDialog(tk.Toplevel):
         self.append('', reset=True)
         for row in self.store.messages(session):
             self.append(f"Bạn    ·    {row['symbol']}    ·    {row['observed']}\n", 'user')
-            self.append(row['question']+'\n')
+            self.append(row['question']+'\n', 'question')
             if row['tools']:
                 self.append(row['tools']+'\n', 'tool')
             if row['answer'] is None:
@@ -200,6 +235,7 @@ class ChatDialog(tk.Toplevel):
 
     def newline(self, event):
         self.input.insert('insert', '\n')
+        self.input.see('insert')
         return 'break'
 
     def suggest(self, question):
@@ -245,7 +281,7 @@ class ChatDialog(tk.Toplevel):
             self.status.config(text='Không ghi được cuộc trò chuyện. Hãy mở lại cửa sổ AI.', fg=RED)
             return
         self.append(f'Bạn    ·    {symbol}    ·    {observed}\n', 'user')
-        self.append(question+'\n')
+        self.append(question+'\n', 'question')
         self.input.delete('1.0', 'end')
         self.input.focus_set()
         self.send.config(text='Dừng', command=self.stop, bg=RED)
@@ -358,6 +394,8 @@ class ChatDialog(tk.Toplevel):
         self.status.config(text='Đã dừng nhận nội dung.', fg=GOLD)
 
     def close(self):
+        if self.resize_job is not None:
+            self.after_cancel(self.resize_job)
         self.after_cancel(self.memory_timer)
         self.stop()
         self.destroy()

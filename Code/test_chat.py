@@ -70,7 +70,10 @@ class SessionTests(unittest.TestCase):
                 ui = board.analysis
                 ui.path.write_text('VILAO_API_KEY=test-only\nVILAO_MODEL=demo/model\n', encoding='utf8')
                 self.assertFalse(hasattr(ui, 'options'))
-                self.assertEqual(len(ask('Phân tích FPT')), 2)
+                long_question = 'Phân tích FPT và VCB. ' * 550
+                self.assertEqual(ask(long_question)[-1]['content'], long_question.strip())
+                self.assertEqual(ui.output.tag_cget('question', 'justify'), 'right')
+                self.assertEqual(ui.output.tag_cget('ai', 'justify'), 'left')
                 session = ui.session
                 ui.close()
                 board.open_analysis()
