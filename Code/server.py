@@ -60,7 +60,7 @@ class Market:
             await self.refresh_board()
 
     async def history(self, symbol):
-        if symbol not in {r['symbol'] for r in self.rows[:self.count]}:
+        if symbol not in {r['symbol'] for r in self.rows}:
             raise ValueError('unknown_symbol')
         async with self.history_lock:
             cached = self.history_cache.get(symbol)
@@ -75,9 +75,10 @@ class Market:
             self.history_cache[symbol] = now_ms(), packet
             return packet
 
-    def frame(self, kind):
+    def frame(self, kind, *, all_symbols=False):
+        rows = self.rows if all_symbols else self.rows[:self.count]
         return encode(dict(type=kind, seq=self.seq, ts=now_ms(), fetched=self.fetched,
-                           stale=self.stale, rows=self.rows[:self.count]))
+                           stale=self.stale, rows=rows))
 
     def configure(self, count, hz):
         validate(count, hz)
@@ -147,7 +148,11 @@ class Market:
                 raise ValueError('request_too_long') from None
             symbol = parse_request(line)
             if symbol:
-                packet = await asyncio.wait_for(self.history(symbol), 14)
+                if symbol == 'universe':
+                    packet = self.frame('snapshot', all_symbols=True)
+                    self.log(f'UNIVERSE {peer} symbols={len(self.rows)}')
+                else:
+                    packet = await asyncio.wait_for(self.history(symbol), 14)
                 writer.write(packet)
                 await asyncio.wait_for(writer.drain(), TIMEOUT)
                 return

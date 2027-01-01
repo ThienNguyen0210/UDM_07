@@ -39,6 +39,7 @@ class ChatDialog(tk.Toplevel):
         self.key = tk.StringVar(self, value=settings.key)
         self.model = tk.StringVar(self, value=settings.model)
         self.stream = tk.BooleanVar(self, value=settings.stream)
+        self.allow_tools = tk.BooleanVar(self, value=True)
         self.build_sidebar()
         self.build_page()
         self.refresh_sessions()
@@ -81,6 +82,8 @@ class ChatDialog(tk.Toplevel):
         self.button(bar, 'Cấu hình AI', self.configure_api, 'right').config(fg=GOLD)
         tk.Checkbutton(bar, text='Stream', variable=self.stream, bg=BG, fg=TEXT, selectcolor=PANEL,
                        activeforeground=GOLD, activebackground=BG, font=('Segoe UI', 10)).pack(side='right')
+        tk.Checkbutton(bar, text='Công cụ', variable=self.allow_tools, bg=BG, fg=TEXT, selectcolor=PANEL,
+                       activeforeground=GOLD, activebackground=BG, font=('Segoe UI', 10)).pack(side='right')
         self.heading = self.board.label(bar, '', TEXT, 11, 'bold')
         self.heading.pack(side='left')
         self.options = tk.Frame(page, bg=PANEL, padx=10, pady=6)
@@ -92,7 +95,7 @@ class ChatDialog(tk.Toplevel):
                          row=index, column=1, padx=8, pady=3, ipady=4, sticky='ew')
         tk.Button(self.options, text='Lưu .env', command=self.save, bg=GOLD, fg=BG,
                   relief='flat').grid(row=0, column=2, rowspan=2)
-        self.board.label(page, 'Vilao nhận câu hỏi, ngữ cảnh phiên và dữ liệu giá khi bạn gửi.', MUTED, 9).pack(
+        self.board.label(page, 'Vilao nhận ngữ cảnh và giá. Công cụ: tối đa 200 mã, 180 phiên/mã.', MUTED, 9).pack(
             side='bottom', anchor='w', pady=(5, 0))
         composer = tk.Frame(page, bg=PANEL, padx=8, pady=6)
         composer.pack(side='bottom', fill='x')
@@ -168,6 +171,7 @@ class ChatDialog(tk.Toplevel):
         self.session = None
         self.highlight()
         self.heading.config(text='Trò chuyện mới')
+        self.status.config(text='Enter để gửi • Shift+Enter để xuống dòng', fg=MUTED)
         self.input.delete('1.0', 'end')
         self.input.insert('1.0', self.drafts.pop(None, ''))
         self.append('✦  Bạn muốn tìm hiểu điều gì?\n', 'ai', True)
@@ -178,12 +182,14 @@ class ChatDialog(tk.Toplevel):
         selected = self.listbox.curselection()
         if self.cancel_event:
             self.highlight()
+            self.status.config(text='Bấm Dừng trước khi chuyển phiên.', fg=GOLD)
         elif selected and self.ids[selected[0]] != self.session:
             self.open_session(self.ids[selected[0]])
 
     def open_session(self, session):
         self.drafts[self.session] = self.input.get('1.0', 'end-1c')
         self.session = session
+        self.status.config(text='Enter để gửi • Shift+Enter để xuống dòng', fg=MUTED)
         self.highlight()
         self.input.delete('1.0', 'end')
         self.input.insert('1.0', self.drafts.pop(session, ''))
@@ -276,7 +282,8 @@ class ChatDialog(tk.Toplevel):
         self.events = queue.SimpleQueue()
         self.answer, self.tools = [], []
         messages = [dict(role='system', content=snapshot), *context, dict(role='user', content=question)]
-        threading.Thread(target=self.worker, args=(settings, messages, b.feed.address, self.cancel_event,
+        address = b.feed.address if self.allow_tools.get() else None
+        threading.Thread(target=self.worker, args=(settings, messages, address, self.cancel_event,
                                                     self.events), daemon=True).start()
         self.timer = self.after(40, self.receive)
 
@@ -305,7 +312,10 @@ class ChatDialog(tk.Toplevel):
                     self.append('Pulse AI\n', 'ai')
                 self.answer.append(value)
                 self.append(value)
+            elif kind == 'progress':
+                self.status.config(text=value, fg=GOLD)
             elif kind == 'tool':
+                self.status.config(text='AI đang tổng hợp dữ liệu…', fg=GOLD)
                 self.tools.append(value)
                 self.append('\n'+value+'\n', 'tool')
             else:

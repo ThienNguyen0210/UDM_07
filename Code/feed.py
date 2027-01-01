@@ -5,6 +5,13 @@ import threading
 from protocol import HELLO, LIMIT, TIMEOUT, decode, encode
 
 
+def request_universe(address):
+    """Read one full market snapshot without changing this client's subscription."""
+    with socket.create_connection(address, timeout=TIMEOUT) as sock, sock.makefile('rb') as stream:
+        sock.sendall(encode(dict(type='universe', version=2)))
+        return decode(stream.readline(LIMIT + 1))
+
+
 def request_history(address, symbol):
     with socket.create_connection(address, timeout=TIMEOUT) as sock, sock.makefile('rb') as stream:
         sock.settimeout(16)

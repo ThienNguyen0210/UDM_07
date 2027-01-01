@@ -25,6 +25,8 @@ def parse_request(line):
         raise ValueError('expected_version_2')
     if obj == {'type': 'subscribe', 'version': 2}:
         return None
+    if obj == {'type': 'universe', 'version': 2}:
+        return 'universe'
     if (set(obj) == {'type', 'version', 'symbol'} and obj['type'] == 'history'
             and isinstance(obj['symbol'], str) and re.fullmatch('[A-Z0-9]{3,6}', obj['symbol'])):
         return obj['symbol']

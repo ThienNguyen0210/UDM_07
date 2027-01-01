@@ -31,6 +31,17 @@ Chọn mã, mở **✦ Chat AI** (`Ctrl+I`). Trong **Cấu hình AI**, nhập AP
 - **+ Trò chuyện mới** (`Ctrl+N`), chọn phiên, đổi tên hoặc xóa ở cột trái. Gõ câu hỏi bên phải, **Enter** gửi, **Shift+Enter** xuống dòng. **Dừng** ngừng hiển thị phản hồi. Các lượt chưa hoàn tất không được gửi lại làm ngữ cảnh.
 - SQLite tại `%LOCALAPPDATA%\MarketPulse\chat.sqlite3` lưu tin nhắn trên máy theo tài khoản Windows và hồ sơ cửa sổ demo. Đây là dữ liệu văn bản cục bộ. Chỉ gửi tới Vilao khi bạn bấm Gửi, gồm câu hỏi, tối đa 12 lượt hoàn tất gần nhất của phiên (24.000 ký tự), thống kê bảng và dữ liệu mã đang xem. Có thể phát sinh chi phí API. Xóa phiên chỉ xóa bản lưu trên máy.
 
+### Công cụ dữ liệu cho LLM
+
+Chọn model Vilao hỗ trợ OpenAI **function calling**. Bật **Công cụ** để model tự quyết định khi nào tra cứu bằng TCP. Nếu model không hỗ trợ, tắt tùy chọn này để chat với ngữ cảnh của bảng hiện tại. Stream và Công cụ có thể bật đồng thời. Ví dụ: “Xếp hạng 10 mã thanh khoản cao nhất trong 200 mã” hoặc “So sánh FPT với VCB trong 20 phiên gần đây”.
+
+| Công cụ | Dữ liệu trả về |
+|---|---|
+| `market_snapshot` | Tất cả mã Server quản lý (tối đa 200), không phụ thuộc số mã đang hiển thị. Có thể lọc mã, xếp theo % biến động hoặc khối lượng, chọn top N. |
+| `stock_history` | Tối đa 180 phiên OHLCV của một mã có trong danh mục Server. |
+
+Client hiển thị kết quả tra cứu trong hội thoại. Mỗi lượt tối đa 6 lần gọi công cụ trong 3 vòng tra cứu, sau đó model tổng hợp. Dữ liệu thô của công cụ chỉ gửi trong lượt hiện tại. Các lượt tiếp theo dùng câu hỏi và câu trả lời đã lưu. Vilao có thể tính phí từng yêu cầu. Phạm vi 200 mã không đại diện cho toàn bộ thị trường. Nguồn có thể trễ hoặc chỉ cập nhật cuối phiên.
+
 ## Khi dữ liệu tải chậm
 
 Nếu sau 0,8 giây vẫn chưa nhận được bảng giá hoặc lịch sử của mã đang xem, một thẻ **Đang tải dữ liệu...** hiển thị tiến trình. Thẻ tự đóng khi tải xong, gặp lỗi hoặc ngắt kết nối. Chọn **Ẩn** để tiếp tục dùng ứng dụng trong lúc tải.
@@ -96,7 +107,7 @@ Mỗi khung là một JSON UTF-8 kết thúc bằng LF. Yêu cầu tối đa 512
 {"symbol":"FPT","price":44800,"change":-2300,"volume":7757800,"ts":1798444149000,"open":47200,"high":47450,"low":44750}
 ```
 
-Khung có `type`, `seq`, `ts` (giờ Server tạo khung), `fetched` (giờ lấy bảng thành công), `stale`, `rows`. `rows[i].ts` là ngày giờ giá do nguồn ghi. Các thời điểm dùng Unix ms. Socket lịch sử gửi `{"type":"history","version":2,"symbol":"FPT"}`, nhận một khung `history` với `rows` tăng dần thời gian rồi đóng. Server chỉ chấp nhận mã đang phát. Lỗi dạng `{"type":"error","code":"invalid_json"}`.
+Khung có `type`, `seq`, `ts` (giờ Server tạo khung), `fetched` (giờ lấy bảng thành công), `stale`, `rows`. `rows[i].ts` là ngày giờ giá do nguồn ghi. Các thời điểm dùng Unix ms. Socket lịch sử gửi `{"type":"history","version":2,"symbol":"FPT"}`, nhận một khung `history` với `rows` tăng dần thời gian rồi đóng. Server chấp nhận mã trong danh mục tối đa 200 mã. Yêu cầu `{"type":"universe","version":2}` nhận một snapshot toàn bộ danh mục qua socket riêng rồi đóng, không thay đổi số mã của luồng `subscribe`. Lỗi dạng `{"type":"error","code":"invalid_json"}`.
 
 Đọc bảng và bắt tay có timeout 6 s, lịch sử Client chờ tối đa 16 s, socket HTTPS 10 s. Mỗi Client có hàng đợi 8 khung. Khi đầy, Server ngắt riêng kết nối chậm. GUI kiểm tra trạng thái khoảng 80 ms/lần và chỉ dựng lại bảng khi dữ liệu hoặc lựa chọn thay đổi. Đóng TCP để kết thúc.
 

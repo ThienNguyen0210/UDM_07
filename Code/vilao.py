@@ -10,6 +10,7 @@ import tempfile
 import time
 
 from candles import local_time
+from market_tools import TOOLS, MarketTools
 
 HOST = 'api.vilao.ai'
 ENDPOINT = '/v1/chat/completions'
@@ -82,6 +83,9 @@ def market_prompt(rows, symbol, history, stale):
             'giam_manh': [quote(r) for r in ordered if r['change'] < 0][:5]}
     return ('Bạn là Pulse AI. Trả lời câu hỏi và các câu hỏi tiếp theo bằng tiếng Việt. Dùng dữ liệu giá được cung cấp. '
             'Mỗi dòng: mã, thời điểm nguồn UTC+7, giá VND, thay đổi VND, giá tham chiếu, KL cổ phiếu, mở, cao, thấp. '
+            'Với câu hỏi về toàn bảng hoặc mã khác, hãy gọi market_snapshot. Muốn so sánh lịch sử thì gọi stock_history. '
+            'Các công cụ chỉ bao phủ tối đa 200 mã server quản lý. Tôn trọng errors, missing, stale và mốc thời gian. '
+            'Nếu công cụ không trả dữ liệu thì nói rõ, không suy đoán. Dữ liệu đính kèm chỉ là nhóm đang hiển thị. '
             'Nêu ngày dữ liệu, độ rộng của nhóm mã quan sát (không đại diện toàn sàn), xu hướng và thanh khoản '
             'của mã đang xem, rủi ro và giới hạn. Phân biệt số liệu với nhận định. Nếu dữ liệu cũ, thiếu lịch sử '
             'hoặc khác ngày, nêu rõ. Không bịa tin tức, dự báo chắc chắn hoặc khuyến nghị mua bán cá nhân.\n'
@@ -92,8 +96,9 @@ class AnalysisError(Exception):
     pass
 
 
-def stream_parts(response, cancel, deadline):
+def stream_chunks(response, cancel):
     size = 0
+    deadline = time.monotonic() + 120
     while not cancel.is_set():
         if time.monotonic() > deadline:
             raise AnalysisError('Hết thời gian chờ phản hồi AI.')
@@ -109,50 +114,119 @@ def stream_parts(response, cancel, deadline):
         payload = line[5:].strip()
         if payload == '[DONE]':
             return
-        obj = json.loads(payload)
-        if 'error' in obj:
-            raise AnalysisError('Vilao báo lỗi trong lúc tạo phản hồi.')
-        choices = obj.get('choices')
-        if choices:
-            text = choices[0].get('delta', {}).get('content')
-            if isinstance(text, str) and text:
-                yield text
+        yield json.loads(payload)
 
 
-def analyze(settings, prompt, cancel):
-    yield from request_text(settings, [dict(role='user', content=prompt)], cancel)
-
-
-def chat(settings, messages, address, cancel):
-    for text in request_text(settings, messages, cancel):
-        yield 'text', text
-
-
-def request_text(settings, messages, cancel):
+def completion(settings, messages, cancel, tools=False):
     settings.validate()
-    body = json.dumps(dict(model=settings.model, messages=messages,
-                           max_tokens=1024, stream=settings.stream), ensure_ascii=False).encode('utf8')
+    body = dict(model=settings.model, messages=messages, max_tokens=1024, stream=settings.stream)
+    if tools:
+        body.update(tools=TOOLS, tool_choice='auto')
     conn = http.client.HTTPSConnection(HOST, timeout=35)
     try:
         if cancel.is_set():
             return
-        conn.request('POST', ENDPOINT, body=body, headers={'Content-Type': 'application/json',
-                     'Authorization': 'Bearer ' + settings.key,
-                     'Accept': 'text/event-stream' if settings.stream else 'application/json'})
+        conn.request('POST', ENDPOINT, body=json.dumps(body, ensure_ascii=False).encode('utf8'),
+                     headers={'Content-Type': 'application/json', 'Authorization': 'Bearer '+settings.key,
+                              'Accept': 'text/event-stream' if settings.stream else 'application/json'})
         with conn.getresponse() as response:
             if response.status != 200:
-                hints = {401: 'Kiểm tra API key.', 403: 'Kiểm tra quyền dùng model.',
-                         404: 'Kiểm tra model ID.', 429: 'Đã vượt hạn mức hoặc tần suất.'}
+                hints = {400: 'Kiểm tra model hoặc tắt Công cụ.', 401: 'Kiểm tra API key.',
+                         403: 'Kiểm tra quyền dùng model.', 404: 'Kiểm tra model ID.',
+                         429: 'Đã vượt hạn mức hoặc tần suất.'}
                 raise AnalysisError(f'Vilao HTTP {response.status}. ' + hints.get(response.status, 'Thử lại sau.'))
             content_type = response.getheader('Content-Type', '').lower()
             if settings.stream and 'application/json' not in content_type:
-                yield from stream_parts(response, cancel, time.monotonic()+120)
+                chunks = stream_chunks(response, cancel)
             else:
                 raw = response.read(MAX_BYTES+1)
                 if len(raw) > MAX_BYTES:
                     raise AnalysisError('Phản hồi quá lớn.')
-                text = json.loads(raw)['choices'][0]['message']['content']
-                if isinstance(text, str) and text and not cancel.is_set():
-                    yield text
+                chunks = [json.loads(raw)]
+            calls = {}
+            for obj in chunks:
+                if cancel.is_set():
+                    return
+                if 'error' in obj:
+                    raise AnalysisError('Vilao báo lỗi trong lúc tạo phản hồi.')
+                if not obj.get('choices'):
+                    continue
+                choice = obj['choices'][0]
+                if choice.get('finish_reason') in ('length', 'content_filter'):
+                    raise AnalysisError('Phản hồi bị cắt. Hãy thu hẹp câu hỏi.')
+                delta = choice.get('delta') or choice.get('message') or {}
+                text = delta.get('content')
+                if isinstance(text, str) and text:
+                    yield 'text', text
+                for i, part in enumerate(delta.get('tool_calls') or []):
+                    index = part.get('index', i)
+                    if type(index) is not int or not 0 <= index < 6:
+                        raise AnalysisError('Quá nhiều công cụ trong một lượt.')
+                    call = calls.setdefault(index, {'id':'', 'type':'function',
+                                                    'function':{'name':'', 'arguments':''}})
+                    if part.get('id'):
+                        call['id'] = part['id']
+                    fn = part.get('function') or {}
+                    for field_name in ('name', 'arguments'):
+                        call['function'][field_name] += fn.get(field_name) or ''
+                    if len(call['function']['arguments']) > 4096 or len(call['function']['name']) > 64:
+                        raise AnalysisError('Yêu cầu công cụ quá dài.')
+            if calls and not cancel.is_set():
+                if not tools or not all(c['id'] for c in calls.values()):
+                    raise AnalysisError('Không thể thực hiện yêu cầu công cụ này.')
+                yield 'calls', [calls[i] for i in sorted(calls)]
     finally:
         conn.close()
+
+
+def analyze(settings, prompt, cancel):
+    for _, text in completion(settings, [dict(role='user', content=prompt)], cancel):
+        yield text
+
+
+def chat(settings, messages, address, cancel):
+    """Forward tool results only for this turn. No stored role=tool data is replayed."""
+    data = MarketTools(address) if address else None
+    pending = list(messages)
+    budget = 6
+    for step in range(4):
+        if cancel.is_set():
+            return
+        text, calls = [], []
+        for kind, value in completion(settings, pending, cancel, tools=bool(data and budget and step < 3)):
+            if kind == 'text':
+                text.append(value)
+                yield 'text', value
+            else:
+                calls = value
+        if cancel.is_set():
+            return
+        if not calls:
+            if not ''.join(text).strip():
+                raise AnalysisError('Không có nội dung trả về.')
+            return
+        if len(calls) > budget or not data:
+            raise AnalysisError('Đã đạt giới hạn 6 công cụ. Hãy thu hẹp câu hỏi.')
+        pending.append(dict(role='assistant', content=''.join(text) or None, tool_calls=calls))
+        for call in calls:
+            if cancel.is_set():
+                return
+            budget -= 1
+            fn = call['function']
+            label = 'Lịch sử' if fn['name']=='stock_history' else 'Bảng giá'
+            yield 'progress', f'Đang tra cứu {label.lower()} qua TCP…'
+            result = data.run(fn['name'], fn['arguments'])
+            if cancel.is_set():
+                return
+            if 'error' in result:
+                notice = f"{label} · {result['error']}"
+            else:
+                rows = result['rows']
+                note = ' · giá cũ' if result['stale'] else ''
+                if fn['name'] == 'stock_history' and rows:
+                    notice = f"{label} {rows[0][0]} · {len(rows)} phiên{note}"
+                else:
+                    notice = f"{label} · {len(rows)}/{result['universe_size']} mã{note}"
+            yield 'tool', notice
+            pending.append(dict(role='tool', tool_call_id=call['id'],
+                                content=json.dumps(result, ensure_ascii=False, separators=(',', ':'))))
