@@ -45,7 +45,7 @@ class Board(tk.Tk):
         self.seq = None
         header = tk.Frame(self, bg=BG, padx=9, pady=4)
         header.pack(fill='x')
-        self.logo = self.label(header, '▰  MARKET PULSE', GOLD, 12, 'bold')
+        self.logo = self.label(header, '▰  THỊ TRƯỜNG', GOLD, 12, 'bold')
         self.logo.pack(side='left', padx=(0, 10))
         self.view = self.button(header, 'Bảng giá', self.switch_view)
         self.button(header, 'CSV', self.export)
@@ -126,9 +126,9 @@ class Board(tk.Tk):
         self.table.bind('<Double-Button-1>', self.open_chart)
         self.nav = Navigation(self)
         self.nav.pack(fill='x', before=header)
-        self.bind('<Configure>', self.resize)
+        self.bind('<Configure>', self.resize, add='+')
         self.protocol('WM_DELETE_WINDOW', self.close)
-        self.after(40, self.refresh)
+        self.refresh_timer = self.after(40, self.refresh)
         if autoconnect:
             self.connect()
 
@@ -168,7 +168,7 @@ class Board(tk.Tk):
     def resize(self, event):
         if event.widget is self and self.compact != (event.width < 920):
             self.compact = event.width < 920
-            self.logo.config(text='▰  PULSE' if self.compact else '▰  MARKET PULSE')
+            self.logo.config(text='▰' if self.compact else '▰  THỊ TRƯỜNG')
             self.layout()
 
     def layout(self):
@@ -296,6 +296,7 @@ class Board(tk.Tk):
             entry.config(state='normal')
 
     def close(self):
+        self.after_cancel(self.refresh_timer)
         self.disconnect()
         self.destroy()
 
@@ -305,7 +306,7 @@ class Board(tk.Tk):
             self.disconnect()
             self.error(reason)
         self.paint()
-        self.after(80, self.refresh)
+        self.refresh_timer = self.after(80, self.refresh)
 
     def refresh_table(self):
         query = self.query.get().strip().upper()

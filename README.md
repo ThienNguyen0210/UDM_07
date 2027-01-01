@@ -26,6 +26,8 @@ Chạy `py -3 Code/app.py` để vào thẳng bảng giá phóng to. Ứng dụn
 
 ## Thanh menu desktop
 
+Trên Windows, các menu nằm ngay trên thanh tiêu đề tối. Kéo vùng trống cạnh menu để di chuyển cửa sổ hoặc nhấp đúp để phóng to/khôi phục. Các nút thu nhỏ, phóng to và đóng nằm bên phải.
+
 **File · Edit · Selection · View · Window · Help** — tìm mã bằng `Ctrl+F`, chuyển mã bằng `Alt+↑/↓`, đánh dấu bằng `Ctrl+D`, đổi bảng/biểu đồ bằng `Ctrl+B`, xuất CSV bằng `Ctrl+S`. `F11` bật toàn màn hình, `Esc` thoát toàn màn hình. `Ctrl+K` mở cấu hình TCP.
 
 ## Chạy demo

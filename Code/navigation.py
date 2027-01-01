@@ -3,19 +3,24 @@ import tkinter as tk
 from tkinter import messagebox
 import webbrowser
 
-from desktop import GOLD, TEXT, MUTED, PANEL
+from desktop import BG, GOLD, TEXT, MUTED, PANEL
+from window_frame import begin_move, integrate
 
 REPO = 'https://github.com/ThienNguyen0210/UDM_07'
 
 
 class Navigation(tk.Frame):
     def __init__(self, board):
-        super().__init__(board, bg='#1c1d20', padx=8, pady=4)
+        super().__init__(board, bg=BG, height=36)
         self.board = board
         self.menus = {}
         self.fullscreen = False
-        tk.Label(self, text='M', bg='#101318', fg=GOLD, font=('Segoe UI', 11, 'bold'),
-                 width=3, pady=2).pack(side='left', padx=(0, 8))
+        self.buttons = []
+        self.window_buttons = []
+        self.compact = None
+        self.mark = tk.Label(self, text='M', bg=PANEL, fg=GOLD, font=('Segoe UI', 11, 'bold'),
+                             width=2, pady=1)
+        self.mark.pack(side='left', padx=(8, 6), pady=4)
         self.menu('File', [
             ('Xuất dữ liệu CSV…', board.export, 'Ctrl+S', '<Control-s>'),
             ('Cấu hình TCP', board.network, 'Ctrl+K', '<Control-k>'),
@@ -43,21 +48,62 @@ class Navigation(tk.Frame):
             ('Hướng dẫn sử dụng', lambda: webbrowser.open(REPO + '#readme')),
             ('Giới thiệu Market Pulse', self.about, 'F1', '<F1>')])
         board.bind('<Escape>', self.escape)
-        self.tag = tk.Label(self, text='UDM_07   /   MARKET PULSE', bg=self['bg'], fg=MUTED,
-                            font=('Segoe UI', 9, 'bold'))
-        self.tag.pack(side='right', padx=10)
+        self.controls = tk.Frame(self, bg=BG)
+        self.controls.pack(side='right', fill='y')
+        self.tag = tk.Label(self, bg=BG, fg=MUTED, font=('Segoe UI', 9), anchor='center')
+        self.tag.pack(side='left', expand=True, fill='both')
+        for area in (self, self.mark, self.tag):
+            area.bind('<ButtonPress-1>', self.move_window)
+            area.bind('<Double-Button-1>', lambda _: self.maximize())
+        board.bind('<Map>', self.on_map, add='+')
+        board.bind('<Configure>', self.on_state, add='+')
         self.bind('<Configure>', self.resize)
 
+    def on_map(self, event):
+        if event.widget is not self.board or self.fullscreen:
+            return
+        if integrate(self.board) and not self.window_buttons:
+            for glyph, action in [('\ue921', self.board.iconify), ('\ue922', self.maximize),
+                                  ('\ue8bb', self.board.close)]:
+                button = tk.Button(self.controls, text=glyph, command=action, font=('Segoe MDL2 Assets', 10),
+                                   bg=BG, fg=TEXT, activebackground='#c42b3b' if glyph == '\ue8bb' else PANEL,
+                                   activeforeground=TEXT, relief='flat', bd=0, highlightthickness=0,
+                                   width=3 if self.compact else 5)
+                button.pack(side='left', fill='y', ipadx=4)
+                self.window_buttons.append(button)
+        self.on_state(event)
+
+    def on_state(self, event):
+        if event.widget is self.board and self.window_buttons:
+            zoomed = self.board.state() == 'zoomed' or self.fullscreen
+            glyph = '\ue923' if zoomed else '\ue922'
+            if self.window_buttons[1]['text'] != glyph:
+                self.window_buttons[1].configure(text=glyph)
+
+    def move_window(self, event):
+        if not self.fullscreen:
+            begin_move(self.board, event)
+
     def resize(self, event):
-        self.tag.config(text='UDM_07   /   MARKET PULSE' if event.width > 850 else '')
+        compact = event.width < 850
+        if self.compact != compact:
+            self.compact = compact
+            for button in self.buttons:
+                button.config(padx=4 if compact else 10, font=('Segoe UI', 9 if compact else 10))
+            for button in self.window_buttons:
+                button.config(width=3 if compact else 5)
+        title = self.board.title() if event.width >= 930 else ''
+        if self.tag['text'] != title:
+            self.tag.config(text=title)
 
     def menu(self, name, actions):
         button = tk.Menubutton(self, text=name, fg=TEXT, bg=self['bg'], bd=0,
-                               activebackground='#363940', activeforeground='white',
+                               activebackground=PANEL, activeforeground=GOLD,
                                font=('Segoe UI', 10), padx=9, pady=3, relief='flat', cursor='hand2')
-        button.pack(side='left')
+        button.pack(side='left', fill='y')
+        self.buttons.append(button)
         menu = tk.Menu(button, tearoff=False, bg=PANEL, fg=TEXT, bd=1,
-                       activebackground='#363940', activeforeground=GOLD, font=('Segoe UI', 10))
+                       activebackground=BG, activeforeground=GOLD, font=('Segoe UI', 10))
         button.configure(menu=menu)
         self.menus[name] = menu
         for action in actions:
