@@ -1,5 +1,7 @@
 # UDM_07 · Market Pulse — bảng giá chứng khoán Việt Nam
 
+[Báo lỗi hoặc đề xuất tính năng](https://github.com/ThienNguyen0210/UDM_07/issues/new/choose)
+
 Server lấy dữ liệu cổ phiếu thật từ **VNDIRECT** qua HTTPS, chuẩn hóa giá sang VND rồi phát bảng giá qua TCP tới nhiều Client desktop. Không sinh giá, mã hoặc khối lượng ngẫu nhiên.
 
 **[Video 3 Client](Extra/demo.mp4)** · [Nhật ký demo](Extra/demo-events.txt) · [Báo cáo](DOCX/UDM_07.docx) · [Slide](PPTX/UDM_07.pptx) · [Test cases](Test%20Cases%20Template.xlsx) · [Kết quả đo](Extra/results.json)
