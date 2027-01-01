@@ -66,9 +66,8 @@ class SessionTests(unittest.TestCase):
             try:
                 board.open_analysis()
                 ui = board.analysis
-                ui.key.set('test-only')
-                ui.model.set('demo/model')
-                ui.save()
+                ui.path.write_text('VILAO_API_KEY=test-only\nVILAO_MODEL=demo/model\n', encoding='utf8')
+                self.assertFalse(hasattr(ui, 'options'))
                 self.assertEqual(len(ask('Phân tích FPT')), 2)
                 session = ui.session
                 ui.close()
@@ -79,7 +78,9 @@ class SessionTests(unittest.TestCase):
                 self.assertEqual([m['role'] for m in messages], ['system', 'user', 'assistant', 'user'])
                 self.assertEqual(messages[2]['content'], 'Đã nhận FPT')
                 ui.new()
+                board.feed = None
                 self.assertEqual(len(ask('Phiên khác')), 2)
+                self.assertIsNone(provider.call_args.args[2])
                 self.assertNotEqual(session, ui.session)
                 self.assertEqual(len(ui.ids), 2)
                 self.assertNotIn(b'test-only', ui.store.path.read_bytes())

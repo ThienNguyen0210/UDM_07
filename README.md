@@ -26,7 +26,9 @@ Chạy `py -3 Code/app.py` để vào thẳng bảng giá phóng to. Ứng dụn
 
 ## Trò chuyện với Pulse AI
 
-Chọn mã, mở **✦ Chat AI** (`Ctrl+I`). Trong **Cấu hình AI**, nhập API key và model ID Vilao của tài khoản cá nhân, chọn Stream nếu muốn xem kết quả từng phần và bấm **Lưu .env**. Bản Windows lưu `%LOCALAPPDATA%\MarketPulse\.env`, bản mã nguồn dùng `.env` ở thư mục gốc theo [.env.example](.env.example). API key nằm trong tệp văn bản cục bộ, không đưa lên Git.
+Mở **✦ Chat AI** (`Ctrl+I`) và nhập trực tiếp ở ô dưới cùng. **Enter** gửi, **Shift+Enter** xuống dòng. Có thể chat trong lúc đợi bảng giá; công cụ dữ liệu hoạt động khi TCP đã kết nối. Nếu thiếu cấu hình, ứng dụng giữ lại câu hỏi.
+
+Cấu hình riêng trong `.env` theo [.env.example](.env.example): `VILAO_API_KEY`, `VILAO_MODEL` và `VILAO_STREAM=true` hoặc `false`. Windows dùng `%LOCALAPPDATA%\MarketPulse\.env`; bản mã nguồn dùng `.env` ở thư mục gốc. Ứng dụng đọc lại khi gửi, không hiển thị khóa trên giao diện. Nếu đã lưu từ bản trước, tiếp tục dùng tệp đó.
 
 - **+ Trò chuyện mới** (`Ctrl+N`), chọn phiên, đổi tên hoặc xóa ở cột trái. Gõ câu hỏi bên phải, **Enter** gửi, **Shift+Enter** xuống dòng. **Dừng** ngừng hiển thị phản hồi. Các lượt chưa hoàn tất không được gửi lại làm ngữ cảnh.
 - SQLite tại `%LOCALAPPDATA%\MarketPulse\chat.sqlite3` lưu tin nhắn trên máy theo tài khoản Windows và hồ sơ cửa sổ demo. Đây là dữ liệu văn bản cục bộ. Chỉ gửi tới Vilao khi bạn bấm Gửi, gồm câu hỏi, tối đa 12 lượt hoàn tất gần nhất của phiên (24.000 ký tự), thống kê bảng và dữ liệu mã đang xem. Có thể phát sinh chi phí API. Xóa phiên chỉ xóa bản lưu trên máy.

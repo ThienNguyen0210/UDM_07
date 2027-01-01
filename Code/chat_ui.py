@@ -8,7 +8,7 @@ from tkinter import messagebox, scrolledtext, simpledialog
 from candles import local_time
 from chat_store import ChatStore
 from desktop import BG, GOLD, MINT, MUTED, PANEL, RED, TEXT
-from vilao import AnalysisError, Settings, chat, config_path, load_settings, market_prompt, save_settings
+from vilao import AnalysisError, chat, config_path, load_settings, market_prompt
 
 EDGE = '#303844'
 
@@ -32,13 +32,6 @@ class ChatDialog(tk.Toplevel):
         self.protocol('WM_DELETE_WINDOW', self.close)
         self.bind('<Escape>', lambda _: self.close())
         self.bind('<Control-n>', lambda _: self.new())
-        try:
-            settings = load_settings(self.path)
-        except (OSError, UnicodeError):
-            settings = Settings()
-        self.key = tk.StringVar(self, value=settings.key)
-        self.model = tk.StringVar(self, value=settings.model)
-        self.stream = tk.BooleanVar(self, value=settings.stream)
         self.allow_tools = tk.BooleanVar(self, value=True)
         self.build_sidebar()
         self.build_page()
@@ -47,8 +40,6 @@ class ChatDialog(tk.Toplevel):
             self.open_session(self.ids[0])
         else:
             self.new()
-        if not settings.key or not settings.model:
-            self.configure_api()
         self.input.focus_set()
 
     def button(self, parent, title, fn, side='left', accent=False):
@@ -79,24 +70,10 @@ class ChatDialog(tk.Toplevel):
         page.pack(side='left', fill='both', expand=True)
         bar = tk.Frame(page, bg=BG)
         bar.pack(fill='x')
-        self.button(bar, 'Cấu hình AI', self.configure_api, 'right').config(fg=GOLD)
-        tk.Checkbutton(bar, text='Stream', variable=self.stream, bg=BG, fg=TEXT, selectcolor=PANEL,
-                       activeforeground=GOLD, activebackground=BG, font=('Segoe UI', 10)).pack(side='right')
         tk.Checkbutton(bar, text='Công cụ', variable=self.allow_tools, bg=BG, fg=TEXT, selectcolor=PANEL,
                        activeforeground=GOLD, activebackground=BG, font=('Segoe UI', 10)).pack(side='right')
         self.heading = self.board.label(bar, '', TEXT, 11, 'bold')
         self.heading.pack(side='left')
-        self.options = tk.Frame(page, bg=PANEL, padx=10, pady=6)
-        self.options.columnconfigure(1, weight=1)
-        for index, (title, var) in enumerate([('API key', self.key), ('Model ID', self.model)]):
-            self.board.label(self.options, title, MUTED, 9).grid(row=index, column=0, sticky='w')
-            tk.Entry(self.options, textvariable=var, bg=BG, fg=TEXT, insertbackground=GOLD,
-                     show='•' if index == 0 else '', relief='flat', font=('Consolas', 10)).grid(
-                         row=index, column=1, padx=8, pady=3, ipady=4, sticky='ew')
-        tk.Button(self.options, text='Lưu .env', command=self.save, bg=GOLD, fg=BG,
-                  relief='flat').grid(row=0, column=2, rowspan=2)
-        self.board.label(page, 'Vilao nhận ngữ cảnh và giá. Công cụ: tối đa 200 mã, 180 phiên/mã.', MUTED, 9).pack(
-            side='bottom', anchor='w', pady=(5, 0))
         composer = tk.Frame(page, bg=PANEL, padx=8, pady=6)
         composer.pack(side='bottom', fill='x')
         self.send = self.button(composer, 'Gửi  ↵', self.start, 'right', True)
@@ -107,6 +84,7 @@ class ChatDialog(tk.Toplevel):
         self.input.bind('<Shift-Return>', self.newline)
         self.status = self.board.label(page, 'Enter để gửi • Shift+Enter để xuống dòng', MUTED, 9)
         self.status.pack(side='bottom', anchor='w', pady=5)
+        self.status.config(wraplength=430, justify='left')
         quick = tk.Frame(page, bg=BG)
         quick.pack(side='bottom', fill='x')
         self.button(quick, 'Phân tích mã', lambda: self.suggest('Phân tích xu hướng và thanh khoản mã đang xem.'))
@@ -119,25 +97,8 @@ class ChatDialog(tk.Toplevel):
             self.output.tag_configure(name, foreground=color, font=('Segoe UI', 10, 'bold'),
                                       spacing1=8, spacing3=3)
 
-    def configure_api(self):
-        if self.options.winfo_manager():
-            self.options.pack_forget()
-        else:
-            self.options.pack(fill='x', before=self.output.frame, pady=4)
-
     def settings(self):
-        return Settings(self.key.get().strip(), self.model.get().strip(), self.stream.get())
-
-    def save(self):
-        try:
-            save_settings(self.path, self.settings())
-        except (OSError, UnicodeError):
-            self.status.config(text='Không ghi được .env.', fg=RED)
-        except ValueError as exc:
-            self.status.config(text=str(exc), fg=RED)
-        else:
-            self.configure_api()
-            self.status.config(text='Đã lưu cấu hình trên máy.', fg=MINT)
+        return load_settings(self.path)
 
     def append(self, text, tag=None, reset=False):
         self.output.config(state='normal')
@@ -175,7 +136,7 @@ class ChatDialog(tk.Toplevel):
         self.input.delete('1.0', 'end')
         self.input.insert('1.0', self.drafts.pop(None, ''))
         self.append('✦  Bạn muốn tìm hiểu điều gì?\n', 'ai', True)
-        self.append('Hỏi về một mã, so sánh cổ phiếu hoặc xem tình hình thị trường.\n')
+        self.append('Nhập câu hỏi bên dưới để bắt đầu. Bạn có thể hỏi về một mã hoặc so sánh nhiều cổ phiếu.\n')
         self.input.focus_set()
 
     def choose(self, event):
@@ -243,23 +204,26 @@ class ChatDialog(tk.Toplevel):
         question = self.input.get('1.0', 'end-1c').strip()
         if self.cancel_event:
             return
-        if not question or len(question) > 4000:
-            self.status.config(text='Nhập câu hỏi từ 1 đến 4.000 ký tự.', fg=RED)
+        if not question:
+            self.status.config(text='Nhập câu hỏi để bắt đầu.', fg=RED)
             return
-        if not b.feed or b.symbol not in b.rows or not b.feed.packet:
-            self.status.config(text='Hãy kết nối và đợi bảng giá tải xong.', fg=RED)
-            return
-        settings = self.settings()
         try:
+            settings = self.settings()
             settings.validate()
-        except ValueError as exc:
-            self.status.config(text=str(exc), fg=RED)
-            if not self.options.winfo_manager():
-                self.configure_api()
+        except (ValueError, OSError):
+            self.status.config(text='Cần cấu hình VILAO_API_KEY và VILAO_MODEL trong .env. Nội dung bạn nhập vẫn được giữ.', fg=RED)
             return
-        row = b.rows[b.symbol]
-        observed = local_time(row['ts']).strftime('%d/%m/%Y %H:%M')
-        snapshot = market_prompt(b.rows, b.symbol, b.history, b.feed.packet['stale'])
+        packet = b.feed.packet if b.feed else None
+        online = bool(packet and b.symbol in b.rows)
+        if online:
+            symbol = b.symbol
+            observed = local_time(b.rows[symbol]['ts']).strftime('%d/%m/%Y %H:%M')
+            snapshot = market_prompt(b.rows, symbol, b.history, packet['stale'])
+        else:
+            symbol, observed = 'Chat', 'Chưa kết nối bảng giá'
+            snapshot = ('Bạn là Pulse AI. Trả lời câu hỏi của người dùng bằng tiếng Việt. '
+                        'Chưa có bảng giá trực tiếp; không tự tạo giá hoặc khối lượng.')
+        snapshot += ' Có thể trình bày bằng Markdown, dùng bảng khi so sánh.'
         try:
             if self.session is None:
                 title = ' '.join(question.split())[:80]
@@ -267,22 +231,23 @@ class ChatDialog(tk.Toplevel):
                 self.heading.config(text=title[:20])
                 self.append('', reset=True)
             context = self.store.context(self.session)
-            self.turn = self.store.begin(self.session, question, b.symbol, observed)
+            self.turn = self.store.begin(self.session, question, symbol, observed)
             self.refresh_sessions()
         except sqlite3.Error:
             self.status.config(text='Không ghi được cuộc trò chuyện. Hãy mở lại cửa sổ AI.', fg=RED)
             return
-        self.append(f'Bạn    ·    {b.symbol}    ·    {observed}\n', 'user')
+        self.append(f'Bạn    ·    {symbol}    ·    {observed}\n', 'user')
         self.append(question+'\n')
         self.input.delete('1.0', 'end')
+        self.input.focus_set()
         self.send.config(text='Dừng', command=self.stop, bg=RED)
         self.new_button.config(state='disabled')
-        self.status.config(text='Đang phân tích…', fg=GOLD)
+        self.status.config(text='Đang trả lời…', fg=GOLD)
         self.cancel_event = threading.Event()
         self.events = queue.SimpleQueue()
         self.answer, self.tools = [], []
         messages = [dict(role='system', content=snapshot), *context, dict(role='user', content=question)]
-        address = b.feed.address if self.allow_tools.get() else None
+        address = b.feed.address if online and self.allow_tools.get() else None
         threading.Thread(target=self.worker, args=(settings, messages, address, self.cancel_event,
                                                     self.events), daemon=True).start()
         self.timer = self.after(40, self.receive)
