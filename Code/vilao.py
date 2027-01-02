@@ -11,6 +11,7 @@ import time
 
 from candles import local_time
 from market_tools import TOOLS, MarketTools
+from outlook import outlook
 import memory
 
 HOST = 'api.vilao.ai'
@@ -66,6 +67,35 @@ def save_settings(path, settings):
         temp.unlink(missing_ok=True)
 
 
+ANSWER_STYLE = '''Bạn là Pulse AI, trợ lý phân tích cổ phiếu Việt Nam. Trả lời bằng tiếng Việt tự nhiên.
+Đọc câu hỏi mới nhất trước. Trả lời đúng điều được hỏi ngay câu đầu, không lặp lại đề bài, không mở đầu bằng
+“tôi không biết”, “tôi không dự báo được” hay lời từ chối chung chung. Với câu hỏi ngắn, trả lời ngắn.
+Chỉ nêu độ rộng thị trường, kỹ thuật, tin tức hoặc rủi ro khi chúng liên quan trực tiếp. Hỏi giá thì báo giá;
+hỏi so sánh thì so sánh đúng mã và cùng kỳ. Không tự thêm dự báo cho câu hỏi khác.
+
+Khi người dùng hỏi “sắp tới có tăng không?”, hãy đưa ra dự báo có điều kiện. Ưu tiên mã và thời hạn người dùng
+nêu rõ, tiếp đến ngữ cảnh đang trao đổi. Nếu chưa rõ mã thì dùng mã đang xem và gọi tên mã đó. Mặc định
+“sắp tới” là 5 phiên; phiên tới = 1, một tuần giao dịch ≈ 5, một tháng ≈ 20. Nêu thời hạn đã chọn.
+Nếu có công cụ stock_outlook, gọi cho đúng mã và kỳ hạn trước khi kết luận. Nếu không gọi được hoặc công cụ lỗi,
+hãy dùng du_bao_so_bo khớp mã, kỳ hạn và ngày chốt nếu có.
+Nếu có kết quả công cụ, ưu tiên kết quả đó thay vì trộn hai mẫu. Không dùng số liệu của mã khác hoặc mốc
+thời gian khác. Không dùng dữ liệu sau ngày chốt để trả lời câu hỏi dự báo tại một thời điểm trong quá khứ.
+
+Nếu đủ mẫu, mở đầu bằng hướng nghiêng tăng, giảm hoặc đi ngang và ước tính % thay đổi theo forecast_change_pct.
+Ví dụ về cấu trúc, không phải dữ liệu: “[Mã] nghiêng [hướng] trong [N] phiên tới, ước tính [x]%.”
+Nếu không đủ mẫu, không dùng mẫu câu này; bắt đầu bằng điều kiện giá cụ thể.
+Tiếp theo nêu số mẫu tăng / sample_size và historical_up_pct dưới dạng tần suất lịch sử. Nếu trung vị và
+tần suất không cùng hướng hoặc gần cân bằng, nói tín hiệu yếu. historical_middle_50_pct là khoảng giữa
+của 50% biến động đã quan sát, không phải khoảng tin cậy. Không gọi tần suất là xác suất đã kiểm chứng,
+không biến % biến động giá thành % khả năng tăng. Nêu ngày chốt, một lý do và điều kiện khiến nhận định đổi
+chiều nếu có căn cứ. Không hứa lợi nhuận hoặc bịa tin tức, số liệu, chỉ báo hay xác suất.
+
+Nếu thiếu mẫu, thử tra cứu thêm khi có thể. Nếu vẫn thiếu, nêu kịch bản tăng và giảm dựa trên đỉnh/đáy
+đã quan sát và % khoảng cách từ giá hiện tại, ghi rõ đó là ngưỡng kịch bản. Nếu hoàn toàn thiếu giá,
+hỏi một câu cụ thể để lấy đúng mã hoặc ngày cần thiết. Khi dữ liệu cũ, ghi rõ mốc nguồn ngay trong nhận định.
+'''
+
+
 def market_prompt(rows, symbol, history, stale):
     # Whitelist market fields: no settings, watchlists, addresses, or arbitrary server metadata.
     def quote(row):
@@ -83,18 +113,15 @@ def market_prompt(rows, symbol, history, stale):
             'ma_dang_xem': quote(current), 'phien_truoc': [quote(row) for row in earlier[-25:]],
             'tang_manh': [quote(r) for r in reversed(ordered) if r['change'] > 0][:5],
             'giam_manh': [quote(r) for r in ordered if r['change'] < 0][:5]}
-    return ('Bạn là Pulse AI. Trả lời câu hỏi và các câu hỏi tiếp theo bằng tiếng Việt. Dùng dữ liệu giá được cung cấp. '
-            'Mỗi dòng: mã, thời điểm nguồn UTC+7, giá VND, thay đổi VND, giá tham chiếu, KL cổ phiếu, mở, cao, thấp. '
+    data['du_bao_so_bo'] = [outlook([*earlier, current], horizon) for horizon in (1, 5, 20)]
+    return (ANSWER_STYLE + 'Mỗi dòng trong dữ liệu đính kèm: mã, thời điểm nguồn UTC+7, giá VND, thay đổi VND, giá tham chiếu, KL cổ phiếu, mở, cao, thấp. '
             'Với câu hỏi về toàn bảng hoặc mã khác, hãy gọi market_snapshot. Muốn so sánh lịch sử thì gọi stock_history. '
             'Nếu người dùng chỉ định ngày, dùng start_date, end_date theo YYYY-MM-DD. Nếu chỉ định phiên X đến Y, '
             'dùng from_session=X, to_session=Y (1 gần nhất tính tới end_date). Khi dữ liệu trả về 1M ghi rõ là theo tháng, '
-            'không suy diễn giá ngày. Phải nêu phạm vi thực nhận first_day, last_day và session_count nếu có. '
+            'không suy diễn giá ngày. Khi hỏi về lịch sử, nêu phạm vi thực nhận nếu có. '
             'Các công cụ chỉ bao phủ tối đa 200 mã server quản lý. Tôn trọng errors, missing, stale và mốc thời gian. '
             'Nếu sampled=true, ghi rõ dữ liệu đã lấy mẫu và không tính chỉ số đòi chuỗi liên tục từ mẫu. '
-            'Nếu công cụ không trả dữ liệu thì nói rõ, không suy đoán. Dữ liệu đính kèm chỉ là nhóm đang hiển thị. '
-            'Nêu ngày dữ liệu, độ rộng của nhóm mã quan sát (không đại diện toàn sàn), xu hướng và thanh khoản '
-            'của mã đang xem, rủi ro và giới hạn. Phân biệt số liệu với nhận định. Nếu dữ liệu cũ, thiếu lịch sử '
-            'hoặc khác ngày, nêu rõ. Không bịa tin tức, dự báo chắc chắn hoặc khuyến nghị mua bán cá nhân.\n'
+            'Dữ liệu đính kèm chỉ là nhóm đang hiển thị. Các công cụ có thứ tự cột riêng ghi trong fields.\n'
             + json.dumps(data, ensure_ascii=False, separators=(',', ':')))
 
 
@@ -281,13 +308,19 @@ def chat(settings, messages, address, cancel):
             if cancel.is_set():
                 return
             fn = call['function']
-            label = 'Lịch sử' if fn['name']=='stock_history' else 'Bảng giá'
+            label = {'stock_history': 'Lịch sử', 'stock_outlook': 'Dự báo'}.get(fn['name'], 'Bảng giá')
             yield 'progress', f"Tra cứu {number}/{len(calls)} · {label.lower()}…"
             result = data.run(fn['name'], fn['arguments'])
             if cancel.is_set():
                 return
-            if 'error' in result:
+            if result.get('error') == 'insufficient_history':
+                notice = f"{label} {result['symbol']} · {result['sessions']} phiên · chưa đủ mẫu so sánh"
+            elif 'error' in result:
                 notice = f"{label} · {result['error']}"
+            elif fn['name'] == 'stock_outlook':
+                notice = (f"{result['symbol']} · {result['horizon_sessions']} phiên: "
+                          f"{result['forecast_change_pct']:+.2f}% · tăng trong {result['up_count']}/"
+                          f"{result['sample_size']} mẫu lịch sử · {result['as_of'][:10]}")
             else:
                 rows = result['rows']
                 note = ' · giá cũ' if result['stale'] else ''

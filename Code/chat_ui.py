@@ -14,7 +14,7 @@ from market_tools import TOOLS
 from chat_store import ChatStore
 from session_menu import SessionMenu
 from desktop import BG, GOLD, MINT, MUTED, PANEL, RED, TEXT
-from vilao import AnalysisError, chat, config_path, load_settings, market_prompt
+from vilao import ANSWER_STYLE, AnalysisError, chat, config_path, load_settings, market_prompt
 
 EDGE = '#303844'
 
@@ -505,8 +505,7 @@ class ChatDialog(tk.Toplevel):
             snapshot = market_prompt(b.rows, symbol, b.history, packet['stale'])
         else:
             symbol, observed = 'Chat', 'Chưa kết nối bảng giá'
-            snapshot = ('Bạn là Pulse AI. Trả lời câu hỏi của người dùng bằng tiếng Việt. '
-                        'Chưa có bảng giá trực tiếp; không tự tạo giá hoặc khối lượng.')
+            snapshot = ANSWER_STYLE + 'Chưa có bảng giá trực tiếp. Dùng số liệu người dùng cung cấp nếu có.'
         snapshot += ' Có thể trình bày bằng Markdown, dùng bảng khi so sánh.'
         try:
             if self.session is None:

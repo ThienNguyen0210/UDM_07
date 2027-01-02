@@ -5,6 +5,7 @@ import re
 from candles import local_time
 from feed import request_history, request_universe, request_range
 from history_range import Range, MAX_SESSIONS, day
+from outlook import outlook
 
 
 SYMBOL = {'type': 'string', 'pattern': '^[A-Z0-9]{3,6}$'}
@@ -20,6 +21,13 @@ def function(name, description, properties, required=()):
 
 
 TOOLS = [
+    function('stock_outlook',
+             'Ước tính biến động giá trong N phiên tiếp theo từ lịch sử ngày của đúng mã. '
+             'Dùng khi hỏi dự báo, khả năng tăng giảm, xác suất hoặc triển vọng. '
+             'end_date là mốc dự báo YYYY-MM-DD, bỏ trống để dùng phiên mới nhất.',
+             {'symbol': SYMBOL, 'horizon': {'type': 'integer', 'minimum': 1, 'maximum': 250},
+              'end_date': {'type': 'string', 'description': 'Ngày chốt dữ liệu YYYY-MM-DD'}},
+             ['symbol']),
     function('market_snapshot',
              'Bảng VNDIRECT tất cả mã server quản lý (tối đa 200), cả mã không hiển thị. '
              'Bỏ symbols để đọc tất cả. Có thể sắp xếp và giới hạn số dòng.', {
@@ -104,6 +112,7 @@ class MarketTools:
             schema = next((t['function']['parameters'] for t in TOOLS if t['function']['name'] == name), None)
             if not schema or not isinstance(args, dict) or set(args) - set(schema['properties']):
                 raise ValueError
+            explicit = False
             if name == 'market_snapshot':
                 raw = args.get('symbols', [])
                 if not isinstance(raw, list) or len(raw) > 200:
@@ -113,6 +122,13 @@ class MarketTools:
                 limit = positive(args.get('limit', 200), 200)
                 if order not in ('symbol', 'gainers', 'losers', 'volume'):
                     raise ValueError
+            elif name == 'stock_outlook':
+                code = symbol(args.get('symbol'))
+                horizon = positive(args.get('horizon', 5), 250)
+                query = dict(symbol=code, sessions=max(750, 6+24*horizon))
+                if 'end_date' in args:
+                    query['end_date'] = args['end_date']
+                window = Range.parse(query)
             else:
                 code = symbol(args.get('symbol'))
                 explicit = any(k in args for k in ('start_date', 'end_date', 'from_session', 'to_session'))
@@ -128,14 +144,17 @@ class MarketTools:
             universe = {r['symbol']: r for r in packet['rows']}
             base = dict(source='VNDIRECT', fetched=local_time(packet['fetched']).isoformat(),
                         stale=packet['stale'], fields=FIELDS, universe_size=len(universe))
-            if name == 'stock_history':
+            if name in ('stock_history', 'stock_outlook'):
                 if code not in universe:
                     return {'error': 'unknown_symbol', 'symbol': code}
                 if window not in self.history:
-                    if not explicit and window.to_session <= 180:
+                    if name == 'stock_history' and not explicit and window.to_session <= 180:
                         self.history[window] = request_history(self.address, code)[-window.to_session:]
                     else:
                         self.history[window] = request_range(self.address, window)
+                if name == 'stock_outlook':
+                    return dict(source='VNDIRECT', stale=packet['stale'], requested_end=window.end_date,
+                                **outlook(self.history[window], horizon))
                 return dict(base, **range_result(window, self.history[window]))
             rows = [compact(row) for k, row in universe.items() if not names or k in names]
             up = sum(r[3] > 0 for r in rows)
