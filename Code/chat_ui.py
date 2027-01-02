@@ -266,6 +266,7 @@ class ChatDialog(tk.Toplevel):
         self.inspect_btn.config(state='normal' if self.session else 'disabled')
 
     def transcript_size(self, event):
+        markdown_view.resize_tables(self.output)
         for item in self.activities.values():
             item.resize()
         indent = max(28, int(event.width * .17))
