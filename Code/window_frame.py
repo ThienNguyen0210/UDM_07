@@ -20,19 +20,36 @@ if sys.platform == 'win32':
     controls.DefSubclassProc.restype = result
 
     WM_NCCALCSIZE, WM_NCDESTROY = 0x83, 0x82
+    WM_NCHITTEST = 0x84
+    HTTOP, HTTOPLEFT, HTTOPRIGHT = 12, 13, 14
+    user.GetWindowRect.argtypes = [wt.HWND, ct.POINTER(wt.RECT)]
+    user.IsZoomed.argtypes = [wt.HWND]
     WM_NCLBUTTONDOWN, HTCAPTION = 0xA1, 2
     FRAME_CHANGED = 0x20 | 0x10 | 0x04 | 0x02 | 0x01
 
     @callback
     def frame_proc(hwnd, msg, wparam, lparam, subclass_id, data):
         if msg == WM_NCCALCSIZE and wparam:
-            # The first RECT is the proposed outer window. Keep the standard side
-            # and bottom insets, plus a thin resize border instead of the caption.
+            # In normal mode cover the entire native caption, including the top
+            # resize strip. A maximized window extends beyond the work area.
             rect = wt.RECT.from_address(lparam)
             left, top = rect.left, rect.top
             controls.DefSubclassProc(hwnd, msg, wparam, lparam)
-            rect.top = top + max(0, rect.left - left)
+            rect.top = top + (max(0, rect.left - left) if user.IsZoomed(hwnd) else 0)
             return 0
+        if msg == WM_NCHITTEST and not user.IsZoomed(hwnd):
+            bounds = wt.RECT()
+            if user.GetWindowRect(hwnd, ct.byref(bounds)):
+                x = ct.c_short(lparam & 0xffff).value
+                y = ct.c_short((lparam >> 16) & 0xffff).value
+                # Restore the native resize cursor at the top edge without
+                # letting Windows draw a second row of caption buttons.
+                if 0 <= y - bounds.top < 5:
+                    if x < bounds.left + 12:
+                        return HTTOPLEFT
+                    if x >= bounds.right - 12:
+                        return HTTOPRIGHT
+                    return HTTOP
         if msg == WM_NCDESTROY:
             controls.RemoveWindowSubclass(hwnd, frame_proc, subclass_id)
         return controls.DefSubclassProc(hwnd, msg, wparam, lparam)
