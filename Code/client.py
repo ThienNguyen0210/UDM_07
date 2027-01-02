@@ -98,6 +98,8 @@ class Board(tk.Tk):
         self.intervals[self.period].config(fg=GOLD, bg=GRID)
         self.chart = Chart(self.plot)
         self.chart.pack(fill='both', expand=True)
+        self.indicator_button = self.button(tools, '▥  Chỉ báo ▾', self.indicators, 'left')
+        self.indicator_button.config(fg=GOLD)
         self.ma = self.button(tools, 'MA', self.toggle_ma, 'right')
         self.ma.config(fg=GOLD)
         self.mode = self.button(tools, 'Nến', self.toggle_mode, 'right')
@@ -230,6 +232,33 @@ class Board(tk.Tk):
         self.chart.offset = 0
         self.intervals[period].config(bg=GRID, fg=GOLD)
         self.replot()
+
+    def indicators(self):
+        menu = tk.Menu(self, tearoff=False, bg=PANEL, fg=TEXT, activebackground=GRID, activeforeground=GOLD)
+        variables = []
+        for attr, label in [('ma','Trung bình MA7 / MA25'),('show_volume','Khối lượng'),('show_rsi','RSI')]:
+            flag = tk.BooleanVar(self, value=getattr(self.chart,attr))
+            variables.append(flag)
+            menu.add_checkbutton(label=label, variable=flag,
+                                 command=lambda a=attr,v=flag:self.change_indicator(a,v.get()))
+        menu.add_separator()
+        period = tk.IntVar(self, value=self.chart.rsi_period)
+        for n in (7,14,21):
+            menu.add_radiobutton(label=f'RSI · {n} kỳ', variable=period, value=n,
+                                 command=lambda n=n:self.change_indicator('rsi_period',n))
+        b = self.indicator_button
+        try:
+            menu.tk_popup(b.winfo_rootx(), b.winfo_rooty()+b.winfo_height())
+        finally:
+            menu.grab_release()
+            menu.destroy()
+
+    def change_indicator(self, attr, value):
+        setattr(self.chart, attr, value)
+        if attr == 'rsi_period':
+            self.chart.show_rsi = True
+        self.ma.config(fg=GOLD if self.chart.ma else MUTED)
+        self.chart.draw()
 
     def toggle_ma(self):
         self.chart.ma = not self.chart.ma

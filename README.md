@@ -78,6 +78,10 @@ Client hiển thị kết quả tra cứu trong hội thoại. Không đặt tr�
 
 Nếu sau 0,8 giây vẫn chưa nhận được bảng giá hoặc lịch sử của mã đang xem, một thẻ **Đang tải dữ liệu...** hiển thị tiến trình. Thẻ tự đóng khi tải xong, gặp lỗi hoặc ngắt kết nối. Chọn **Ẩn** để tiếp tục dùng ứng dụng trong lúc tải.
 
+## Chỉ báo kỹ thuật
+
+Bấm **▥ Chỉ báo** cạnh 1D / 1W / 1M để bật MA, khối lượng, RSI hoặc chọn RSI 7, 14, 21 kỳ. RSI dùng công thức Wilder trên giá đóng cửa của khung đã chọn, cần tối thiểu N+1 nến. Rê chuột để xem chỉ báo tại từng nến. Khung RSI tự ẩn khi vùng vẽ thấp hơn 245 px.
+
 ## Bố cục thị trường
 
 Thanh giá phía trên ưu tiên mã đánh dấu sao. Bấm mã để chuyển biểu đồ. Ở cửa sổ rộng, cột phải hiển thị **Lịch sử phiên** (giá đóng cửa và khối lượng theo ngày) và **Tính thử**. Nhập giá VND và số cổ phiếu để tính giá trị, chênh lệch so với thị giá trước phí và thuế. Mua tính chênh lệch theo giá hiện tại trừ giá nhập, Bán theo chiều ngược lại. Đây là phép tính cục bộ, không gửi lệnh. Bấm **Ẩn tính thử** để dành thêm chỗ cho biểu đồ.

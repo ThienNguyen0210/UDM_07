@@ -2,6 +2,7 @@
 import tkinter as tk
 
 from candles import local_time
+from indicators import rsi
 from desktop import GOLD, MINT, MUTED, PANEL, RED, TEXT
 
 GRID, PURPLE = '#292e37', '#ba8cff'
@@ -15,6 +16,10 @@ class Chart(tk.Canvas):
     def __init__(self, parent):
         super().__init__(parent, bg=PANEL, highlightthickness=0, width=1, height=1)
         self.bars = []
+        self.show_rsi = True
+        self.show_volume = True
+        self.rsi_period = 14
+        self.config(bg='#0b0e11')
         self.pointer = None
         self.mode, self.ma, self.limit = 'Nến', True, 72
         self.offset = 0
@@ -76,7 +81,12 @@ class Chart(tk.Canvas):
         self.right = right = w - (64 if compact else 82)
         self.top = top = 24 if compact else 48
         self.bottom = bottom = h - 21
-        base = bottom - max(18, (bottom-top)*.22)
+        self.rsi_top = None
+        self.oscillator = []
+        if self.show_rsi and h >= 245:
+            self.rsi_top = bottom - max(68, int((bottom-top)*.24))
+            bottom = self.rsi_top - 7
+        base = bottom - max(18, (bottom-top)*.19) if self.show_volume else bottom
         count = min(self.limit, max(1, int(right//4)))
         self.offset = min(self.offset, max(0, len(self.bars)-count))
         end = len(self.bars)-self.offset
@@ -117,8 +127,9 @@ class Chart(tk.Canvas):
         for x, bar in zip(xs, bars):
             up = bar.close >= bar.open
             color = MINT if up else RED
-            self.create_rectangle(x-half, bottom, x+half, bottom-(bottom-base-5)*bar.volume/peak,
-                                  fill='#167657' if up else '#a53a4d', outline='')
+            if self.show_volume:
+                self.create_rectangle(x-half, bottom, x+half, bottom-(bottom-base-5)*bar.volume/peak,
+                                      fill='#167657' if up else '#a53a4d', outline='')
             if self.mode == 'Nến':
                 self.create_line(x, y(bar.high), x, y(bar.low), fill=color)
                 a, b = sorted((y(bar.open), y(bar.close)))
@@ -139,7 +150,7 @@ class Chart(tk.Canvas):
         self.create_line(0, level, right, level, fill=color, dash=(3, 4))
         self.create_rectangle(right, level-10, w, level+10, outline='', fill=color)
         self.text(right+5, level, f'{last.close:,}', '#101318')
-        if not compact:
+        if not compact and self.show_volume:
             self.text(right+5, base+15, 'VOL')
             self.text(right+5, base+32, f'{peak:,}', TEXT, size=8)
             if self.offset:
@@ -148,7 +159,28 @@ class Chart(tk.Canvas):
                 self.text(right, 32, 'Kéo để xem lịch sử', MUTED, 'e', 8)
         if self.offset:
             self.text(w-5, 11, f'−{self.offset}', GOLD, 'e', 8)
+        if self.rsi_top is not None:
+            self.oscillator = rsi([bar.close for bar in self.bars], self.rsi_period)[offset:end]
+            self.draw_rsi(xs)
         self.cursor_info()
+
+    def draw_rsi(self, xs):
+        top = self.rsi_top
+        def level(number):
+            return top+14+(100-number)*(self.bottom-top-16)/100
+        self.create_line(0,top,self.winfo_width(),top,fill=GRID)
+        self.create_rectangle(0,level(70),self.right,level(30),fill='#161324',outline='')
+        for threshold in (70, 50, 30):
+            self.create_line(0,level(threshold),self.right,level(threshold),fill='#383044',dash=(3,4))
+            self.text(self.right+6,level(threshold),str(threshold),MUTED,size=8)
+        points = [(x,level(v)) for x,v in zip(xs,self.oscillator) if v is not None]
+        if len(points)>1:
+            self.create_line(points,fill=PURPLE,width=1.6)
+        if points:
+            x,y = points[-1]
+            self.create_oval(x-2,y-2,x+2,y+2,fill=PURPLE,outline='')
+        else:
+            self.text(self.right/2,level(50),f'Cần ít nhất {self.rsi_period+1} nến',MUTED,'center')
 
     def hover(self, event):
         self.pointer = (event.x, event.y) if event else None
@@ -158,17 +190,23 @@ class Chart(tk.Canvas):
     def cursor_info(self):
         self.delete('cursor')
         bar = self.visible[-1]
+        selected = -1
         if self.pointer:
             x, y = self.pointer
             i = round((x-self.x0)/self.step)
             if 0 <= i < len(self.visible) and self.top <= y <= self.bottom:
                 bar = self.visible[i]
+                selected = i
                 x = self.x0 + i*self.step
                 self.create_line(x, self.top, x, self.bottom, fill=MUTED, dash=(4, 3), tags='cursor')
                 self.create_line(0, y, self.right, y, fill=MUTED, dash=(4, 3), tags='cursor')
                 x = max(36, x)
                 self.create_rectangle(x-35, self.bottom, x+35, self.bottom+21, fill=GRID, outline='', tags='cursor')
                 self.text(x, self.bottom+11, clock(bar.ts), TEXT, 'center', tag='cursor')
+        if self.oscillator:
+            point = self.oscillator[selected]
+            label = '—' if point is None else f'{point:.2f}'
+            self.text(9,self.rsi_top+10,f'RSI ({self.rsi_period})  {label}',PURPLE,tag='cursor')
         line = f'O {bar.open:,}   H {bar.high:,}   L {bar.low:,}   C {bar.close:,}   Vol {bar.volume:,}'
         if self.winfo_width() < 480:
             line = f'O{bar.open} H{bar.high} L{bar.low} C{bar.close} V{bar.volume}'
