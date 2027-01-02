@@ -12,6 +12,7 @@ import markdown_view
 import memory
 from market_tools import TOOLS
 from chat_store import ChatStore
+from chat_activity import Activity
 from session_menu import SessionMenu
 from desktop import BG, GOLD, MINT, MUTED, PANEL, RED, TEXT
 from vilao import ANSWER_STYLE, AnalysisError, chat, config_path, load_settings, market_prompt
@@ -27,6 +28,7 @@ class ChatDialog(tk.Toplevel):
         self.session = self.cancel_event = self.timer = None
         self.drafts = {}
         self.turn = None
+        self.activities = {}
         self.render_timer = None
         self.memory_events = queue.SimpleQueue()
         self.memory_timer = self.after(350, self.show_memory)
@@ -170,12 +172,10 @@ class ChatDialog(tk.Toplevel):
     def build_composer(self, page):
         line = tk.Frame(page, bg=BG)
         line.pack(side='bottom', fill='x', pady=(7, 0))
-        self.meter = self.board.label(line, 'Ngữ cảnh  ·  300k token', MUTED, 9)
-        self.meter.pack(side='right')
         self.status = self.board.label(line, 'Enter gửi  ·  Shift+Enter xuống dòng', MUTED, 9)
         self.status.pack(side='left', fill='x', expand=True)
-        self.status.config(anchor='w', justify='left', wraplength=360)
-        line.bind('<Configure>', lambda e: self.status.config(wraplength=max(160, e.width-255)))
+        self.status.config(anchor='w', justify='left', wraplength=450)
+        line.bind('<Configure>', lambda e: self.status.config(wraplength=max(160, e.width-10)))
         composer = self.composer = tk.Frame(page, bg=PANEL, padx=10, pady=9,
                                             highlightthickness=1, highlightbackground=EDGE)
         composer.pack(side='bottom', fill='x')
@@ -265,6 +265,8 @@ class ChatDialog(tk.Toplevel):
         self.inspect_btn.config(state='normal' if self.session else 'disabled')
 
     def transcript_size(self, event):
+        for item in self.activities.values():
+            item.resize()
         indent = max(28, int(event.width * .17))
         self.output.tag_configure('user', justify='right', lmargin1=indent, lmargin2=indent, rmargin=8)
         self.output.tag_configure('question', justify='right', lmargin1=indent, lmargin2=indent,
@@ -288,11 +290,23 @@ class ChatDialog(tk.Toplevel):
         columns = max(24, self.input.winfo_width() // 9)
         self.input.configure(height=min(height, max(3, lines, chars // columns + 1)))
 
+    def record_activity(self, label, turn=None, *, final=False):
+        turn = self.turn if turn is None else turn
+        item = self.activities.get(turn)
+        if item is None:
+            return
+        item.record(label, final=final)
+        if item.finished:
+            try:
+                self.store.save_activity(turn, item.lines)
+            except sqlite3.Error:
+                item.record('Không ghi được nhật ký trên máy.')
+
     def show_memory(self):
         while not self.memory_events.empty():
-            session, note = self.memory_events.get_nowait()
-            if self.session == session:
-                self.meter.config(text=note.replace('Ngữ cảnh  ≈ ', '≈ ').replace(' / 300.000 token', ' / 300k token'))
+            session, turn, note = self.memory_events.get_nowait()
+            if session == self.session and turn in self.activities:
+                self.record_activity(note, turn)
         self.memory_timer = self.after(350, self.show_memory)
 
     def settings(self):
@@ -302,8 +316,9 @@ class ChatDialog(tk.Toplevel):
         follow = reset or self.output.yview()[1] >= .98 or tag == 'question'
         self.output.config(state='normal')
         if reset:
+            self.activities.clear()
             self.output.delete('1.0', 'end')
-            for mark in ('tool_start', 'answer_start'):
+            for mark in ('answer_start',):
                 if mark in self.output.mark_names():
                     self.output.mark_unset(mark)
         if tag == 'question' and len(text) > 2200:
@@ -369,7 +384,6 @@ class ChatDialog(tk.Toplevel):
             self.drafts[self.session] = self.input.get('1.0', 'end-1c')
         self.session = None
         self.highlight()
-        self.meter.config(text='Ngữ cảnh  ·  300k token')
         self.set_title('Trò chuyện mới')
         self.set_answer('')
         self.status.config(text='Enter gửi  ·  Shift+Enter xuống dòng', fg=MUTED)
@@ -398,7 +412,6 @@ class ChatDialog(tk.Toplevel):
     def open_session(self, session):
         self.drafts[self.session] = self.input.get('1.0', 'end-1c')
         self.session = session
-        self.meter.config(text='Ngữ cảnh  ·  300k token')
         self.status.config(text='Enter gửi  ·  Shift+Enter xuống dòng', fg=MUTED)
         self.highlight()
         self.input.delete('1.0', 'end')
@@ -411,8 +424,7 @@ class ChatDialog(tk.Toplevel):
             self.append(f"Bạn    ·    {row['symbol']}    ·    {row['observed']}\n", 'user')
             self.append(row['question']+'\n', 'question')
             if row['tools']:
-                items = row['tools'].splitlines()
-                self.append(self.tool_label(items)+'\n', 'tool')
+                self.activities[row['id']] = Activity(self.output, row['id'], row['tools'].splitlines(), True)
             if row['answer'] is None:
                 if row['partial']:
                     self.append('Pulse AI\n', 'ai')
@@ -426,12 +438,6 @@ class ChatDialog(tk.Toplevel):
 
         self.output.see('end')
         self.input.focus_set()
-
-    @staticmethod
-    def tool_label(items):
-        if len(items) <= 2:
-            return '  ·  '.join(items)
-        return f'{len(items)} lượt tra cứu dữ liệu   ·   {items[-1]}'
 
     def inspect_question(self):
         if not self.session:
@@ -531,21 +537,24 @@ class ChatDialog(tk.Toplevel):
         for button in self.quick_buttons:
             button.config(state='disabled', disabledforeground=MUTED)
         self.new_button.config(state='disabled')
-        self.status.config(text='Đang trả lời…', fg=GOLD)
+        self.status.config(text='Enter gửi  ·  Shift+Enter xuống dòng', fg=MUTED)
+        self.activities[self.turn] = Activity(self.output, self.turn)
+        self.record_activity('Đang chuẩn bị câu trả lời…')
+        self.output.see('end')
         self.cancel_event = threading.Event()
         self.events = queue.SimpleQueue()
-        self.answer, self.tools = [], []
+        self.answer = []
         messages = [dict(role='system', content=snapshot), dict(role='user', content=question)]
         address = b.feed.address if online and self.allow_tools.get() else None
         args = (settings, messages, address, self.cancel_event, self.events, self.store,
-                self.session, self.memory_events)
+                self.session, self.turn, self.memory_events)
         threading.Thread(target=self.worker, args=args, daemon=True).start()
         self.timer = self.after(40, self.receive)
 
     @staticmethod
-    def worker(settings, messages, address, cancel, events, store, session, memory_events):
+    def worker(settings, messages, address, cancel, events, store, session, turn, memory_events):
         def notify(note):
-            memory_events.put((session, note))
+            memory_events.put((session, turn, note))
 
         try:
             messages, state = memory.recall(store, session, messages)
@@ -555,7 +564,7 @@ class ChatDialog(tk.Toplevel):
                 return
             if memory.size([messages[0], messages[-1]], schema) + memory.OUTPUT > memory.MAX_CONTEXT:
                 raise AnalysisError('Câu hỏi quá dài. Hãy rút ngắn và gửi lại.')
-            notify(f'Ngữ cảnh  ≈ {count:,} / 300.000 token')
+            events.put(('progress', f'Ngữ cảnh ≈ {count:,} / 300.000 token'))
             if count >= memory.THRESHOLD:
                 memory.schedule(store, session, state, settings, notify)
             messages = memory.fit(messages, schema)
@@ -581,26 +590,14 @@ class ChatDialog(tk.Toplevel):
                 break
             if kind == 'text':
                 if not self.answer:
-                    self.status.config(text='Pulse AI đang viết…', fg=MINT)
+                    self.record_activity('Pulse AI đang viết…')
                     self.append('Pulse AI\n', 'ai')
                     self.output.mark_set('answer_start', 'end-1c')
                     self.output.mark_gravity('answer_start', 'left')
                 self.answer.append(value)
                 changed = True
-            elif kind == 'progress':
-                self.status.config(text=value, fg=GOLD)
-            elif kind == 'tool':
-                self.status.config(text='AI đang tổng hợp dữ liệu…', fg=GOLD)
-                self.tools.append(value)
-                if not self.answer:
-                    if len(self.tools) == 1:
-                        self.output.mark_set('tool_start', 'end-1c')
-                        self.output.mark_gravity('tool_start', 'left')
-                    self.output.config(state='normal')
-                    self.output.delete('tool_start', 'end-1c')
-                    self.append(self.tool_label(self.tools)+'\n', 'tool')
-                else:
-                    self.status.config(text=value, fg=MUTED)
+            elif kind in ('progress', 'tool'):
+                self.record_activity(value)
             else:
                 if kind == 'ok' and ''.join(self.answer).strip():
                     count, settings = value
@@ -609,9 +606,9 @@ class ChatDialog(tk.Toplevel):
                     try:
                         answer = ''.join(self.answer)
                         self.set_answer(answer)
-                        self.store.finish(self.turn, answer, '\n'.join(self.tools))
+                        self.store.finish(self.turn, answer, '\n'.join(self.activities[self.turn].lines))
                         if count >= memory.THRESHOLD - memory.OUTPUT - 32:
-                            args = (self.store, self.session, settings, self.memory_events)
+                            args = (self.store, self.session, self.turn, settings, self.memory_events)
                             threading.Thread(target=self.check_threshold, args=args, daemon=True).start()
                     except sqlite3.Error:
                         kind, value = 'error', 'Không lưu được câu trả lời.'
@@ -624,21 +621,21 @@ class ChatDialog(tk.Toplevel):
                     if not self.answer and not self.input.get('1.0','end-1c').strip():
                         self.input.insert('1.0', self.last_question)
                     self.append('\n'+value+'\n', 'error')
-                self.status.config(text=value, fg=MINT if kind == 'ok' else RED)
+                self.record_activity('Hoàn tất' if kind == 'ok' else 'Lỗi: '+value, final=True)
                 return
         if changed:
             self.schedule_render()
         self.timer = self.after(40, self.receive)
 
     @staticmethod
-    def check_threshold(store, session, settings, target):
+    def check_threshold(store, session, turn, settings, target):
         try:
             current = [dict(role='system', content=''), dict(role='user', content='')]
             messages, state = memory.recall(store, session, current)
             if memory.size(messages) >= memory.THRESHOLD:
-                memory.schedule(store, session, state, settings, lambda note: target.put((session, note)))
+                memory.schedule(store, session, state, settings, lambda note: target.put((session, turn, note)))
         except Exception:
-            target.put((session, 'Chưa nén được ngữ cảnh • lịch sử gốc vẫn còn'))
+            target.put((session, turn, 'Chưa nén được ngữ cảnh • lịch sử gốc vẫn còn'))
 
     def keep_partial(self):
         text = ''.join(self.answer)
@@ -657,6 +654,8 @@ class ChatDialog(tk.Toplevel):
             self.cancel_event.set()
             if not completed and self.answer:
                 self.keep_partial()
+            if not completed:
+                self.record_activity('Đã dừng', final=True)
             self.cancel_event = None
             self.append('\n\n' if completed else '\nĐã dừng • Phản hồi chưa hoàn tất.\n', 'tool')
         if self.timer:
@@ -667,7 +666,7 @@ class ChatDialog(tk.Toplevel):
         for button in self.quick_buttons:
             button.config(state='normal')
         self.new_button.config(state='normal')
-        self.status.config(text='Đã dừng nhận nội dung.', fg=GOLD)
+        self.status.config(text='Enter gửi  ·  Shift+Enter xuống dòng', fg=MUTED)
 
     def close(self):
         if self.resize_job is not None:

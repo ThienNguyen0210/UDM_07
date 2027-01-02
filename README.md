@@ -26,6 +26,8 @@ Chạy `py -3 Code/app.py` để vào thẳng bảng giá phóng to. Ứng dụn
 
 ## Trò chuyện với Pulse AI
 
+**Nhật ký AI** nằm ngay dưới mỗi câu hỏi. Bấm ▸ để xem thời điểm, lượng ngữ cảnh, tiến độ, kết quả từng truy vấn và trạng thái hoàn tất. Có thể cuộn trong nhật ký dài. Nhật ký thao tác lưu cùng phiên trên máy, không gửi lại trong lịch sử hội thoại của model.
+
 Dùng `Ctrl+F` để tìm tên phiên, `Ctrl+B` để ẩn/hiện cột lịch sử. Bấm **Theo kỳ** để điền mẫu câu hỏi khoảng phiên, rồi sửa mốc ngày hoặc số phiên trước khi gửi. Nút **Sao chép** lấy phản hồi Markdown gần nhất. Khi cuộn lên đọc, nút **↓ Mới nhất** đưa bạn về cuối câu trả lời.
 
 Tin nhắn của bạn nằm bên phải, Pulse AI bên trái. Ô nhập tự mở rộng và có thanh cuộn cho văn bản dài. Tin nhắn AI hỗ trợ tiêu đề, chữ đậm/nghiêng, danh sách, trích dẫn, bảng và khối mã Markdown. Khi bật Stream, câu trả lời được định dạng ngay trong lúc viết. Bảng rộng tự chuyển sang các cặp nhãn và số liệu khi không đủ chỗ. Tin nhắn gốc vẫn được lưu để xem lại.

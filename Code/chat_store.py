@@ -81,6 +81,12 @@ class ChatStore:
             if not result.rowcount:
                 raise sqlite3.DatabaseError('Session unavailable')
 
+    def save_activity(self, turn, lines):
+        with closing(self.connect()) as db, db:
+            db.execute("""UPDATE turns SET tools=? WHERE id=? AND conversation IN
+                          (SELECT id FROM conversations WHERE profile=?)""",
+                       ('\n'.join(lines), turn, self.profile))
+
     def keep_partial(self, turn, body):
         with closing(self.connect()) as db, db:
             db.execute("""INSERT OR REPLACE INTO partial_replies(turn_id,body)
