@@ -3,7 +3,8 @@ import json
 import re
 
 from candles import local_time
-from feed import request_history, request_universe, request_range
+from feed import request_history, request_universe, request_range, request_fundamentals
+from protocol import FundamentalsRequest
 from history_range import Range, MAX_SESSIONS, day
 from outlook import outlook
 
@@ -21,6 +22,11 @@ def function(name, description, properties, required=()):
 
 
 TOOLS = [
+    function('stock_fundamentals',
+             'Định giá P/E, P/B, P/S, vốn hóa VND, BVPS và tối đa 4 quý doanh thu, lợi nhuận, tăng trưởng YoY. '
+             'Số liệu kết quả kinh doanh tính bằng tỷ VND. Gọi cho từng mã khi so sánh cơ bản.',
+             {'symbol': SYMBOL, 'end_date': {'type':'string', 'description':'Ngày chốt YYYY-MM-DD nếu có'}},
+             ['symbol']),
     function('stock_outlook',
              'Ước tính biến động giá trong N phiên tiếp theo từ lịch sử ngày của đúng mã. '
              'Dùng khi hỏi dự báo, khả năng tăng giảm, xác suất hoặc triển vọng. '
@@ -103,6 +109,7 @@ class MarketTools:
         self.address = address
         self.snapshot = None
         self.history = {}
+        self.financials = {}
 
     def run(self, name, arguments):
         try:
@@ -122,6 +129,9 @@ class MarketTools:
                 limit = positive(args.get('limit', 200), 200)
                 if order not in ('symbol', 'gainers', 'losers', 'volume'):
                     raise ValueError
+            elif name == 'stock_fundamentals':
+                code = symbol(args.get('symbol'))
+                request = FundamentalsRequest.parse(code, args.get('end_date'))
             elif name == 'stock_outlook':
                 code = symbol(args.get('symbol'))
                 horizon = positive(args.get('horizon', 5), 250)
@@ -144,6 +154,12 @@ class MarketTools:
             universe = {r['symbol']: r for r in packet['rows']}
             base = dict(source='VNDIRECT', fetched=local_time(packet['fetched']).isoformat(),
                         stale=packet['stale'], fields=FIELDS, universe_size=len(universe))
+            if name == 'stock_fundamentals':
+                if code not in universe:
+                    return {'error':'unknown_symbol','symbol':code}
+                if request not in self.financials:
+                    self.financials[request] = request_fundamentals(self.address, request)
+                return self.financials[request]
             if name in ('stock_history', 'stock_outlook'):
                 if code not in universe:
                     return {'error': 'unknown_symbol', 'symbol': code}

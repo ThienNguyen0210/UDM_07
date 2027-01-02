@@ -4,7 +4,18 @@ import socket
 import threading
 
 from history_range import day
+from fundamentals import validate_result
 from protocol import HELLO, LIMIT, TIMEOUT, decode, encode
+
+
+def request_fundamentals(address, request):
+    with socket.create_connection(address, timeout=TIMEOUT) as sock, sock.makefile('rb') as stream:
+        sock.settimeout(26)
+        sock.sendall(encode(dict(type='fundamentals', version=2, symbol=request.symbol, end_date=request.end_date)))
+        line = stream.readline(LIMIT+1)
+        if not line.endswith(b'\n') or len(line)>LIMIT:
+            raise ValueError('incomplete_fundamentals')
+        return validate_result(json.loads(line.decode('utf8')), request)
 
 
 def request_universe(address):

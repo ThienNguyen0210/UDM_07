@@ -253,7 +253,8 @@ class ChatDialog(tk.Toplevel):
 
     def analyze_symbol(self):
         symbol = self.board.symbol or 'đang xem'
-        self.suggest(f'Phân tích xu hướng, thanh khoản và rủi ro mã {symbol} trong 30 phiên gần nhất.')
+        self.suggest(f'Phân tích {symbol}: định giá P/E và P/B, lợi nhuận quý gần nhất so với cùng kỳ, '
+                     'xu hướng giá và rủi ro trong 30 phiên gần nhất.')
 
     def ask_period(self):
         code = self.board.symbol or 'FPT'
@@ -395,7 +396,7 @@ class ChatDialog(tk.Toplevel):
         self.append('Bạn muốn phân tích gì hôm nay?\n', 'intro', True)
         self.append('Hỏi về cổ phiếu, so sánh nhiều mã hoặc tra cứu một giai đoạn cụ thể.\n', 'hint')
         self.append('Ví dụ\n', 'ai')
-        self.append('So sánh FPT và VIC trong quý IV năm 2024.\n')
+        self.append('So sánh P/E, P/B và tăng trưởng lợi nhuận của TCB và CTG.\n')
         self.append('Tìm 10 mã có khối lượng giao dịch cao nhất.\n')
         self.input.focus_set()
 

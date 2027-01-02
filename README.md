@@ -61,7 +61,12 @@ Chọn model Vilao hỗ trợ OpenAI **function calling**. Bật **Công cụ** 
 |---|---|
 | `market_snapshot` | Tất cả mã Server quản lý (tối đa 200), không phụ thuộc số mã đang hiển thị. Có thể lọc mã, xếp theo % biến động hoặc khối lượng, chọn top N. |
 | `stock_history` | OHLCV theo khoảng ngày hoặc số thứ tự phiên của một mã trong danh mục Server. |
+| `stock_fundamentals` | P/E, P/B, P/S, giá trị sổ sách/cổ phiếu và vốn hóa. Kết quả kinh doanh tối đa 4 quý, có tăng trưởng cùng kỳ khi nền so sánh dương. |
 | `stock_outlook` | Ước tính % thay đổi và tần suất tăng/giảm theo mã, kỳ hạn 1–250 phiên, có thể chỉ định `end_date`. |
+
+**Phân tích cơ bản:** bật **Tra cứu dữ liệu** rồi hỏi “So sánh P/E, P/B và lợi nhuận quý gần nhất của TCB và CTG”. Server dùng `ratios` và `financial_statements` của VNDIRECT với trường chỉ tiêu theo `financial_models`. Định giá có ngày riêng cho từng chỉ số, vốn hóa và BVPS tính bằng đồng. Báo cáo quý tính bằng tỷ đồng, phân biệt LNST toàn doanh nghiệp và phần thuộc cổ đông công ty mẹ. Ngân hàng dùng thu nhập hoạt động và thu nhập lãi thuần. Không quy số liệu thiếu về 0. Ngày dữ liệu là ngày nguồn ghi nhận/cập nhật, không bảo đảm trùng ngày công bố. Có thể thiếu một phần dữ liệu; giá lịch sử và mô hình dự báo được tính riêng.
+
+TCP `{"type":"fundamentals","version":2,"symbol":"FPT","end_date":"2026-12-31"}` trả một khung JSON có `ratios`, `quarters` và `unavailable`. Server giới hạn mã theo danh mục, lọc ngày sau mốc yêu cầu, lưu đệm 15 phút nếu đầy đủ và 1 phút nếu thiếu. Client và Server LAN cần cùng hỗ trợ lệnh này.
 
 **Tra cứu quá khứ:** bật Công cụ rồi hỏi “FPT từ 01/01/2019 đến 31/12/2019”, “so sánh VIC và VCB từ phiên 21 tới phiên 60 tính tới 31/12/2024” hoặc “HPG trong 500 phiên gần nhất”. Cả hai đầu đều được tính. Phiên 1 là phiên gần nhất có dữ liệu vào hoặc trước ngày kết thúc, theo giờ Việt Nam; phiên 21–60 gồm 40 phiên nếu nguồn có đủ. Không tự điền giá ngày nghỉ. `sessions` chỉ kết hợp với ngày, không kết hợp với `from_session`/`to_session`.
 

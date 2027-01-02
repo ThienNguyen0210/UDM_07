@@ -73,6 +73,14 @@ ANSWER_STYLE = '''Bạn là Pulse AI, trợ lý phân tích cổ phiếu Việt 
 Chỉ nêu độ rộng thị trường, kỹ thuật, tin tức hoặc rủi ro khi chúng liên quan trực tiếp. Hỏi giá thì báo giá;
 hỏi so sánh thì so sánh đúng mã và cùng kỳ. Không tự thêm dự báo cho câu hỏi khác.
 
+Khi người dùng hỏi mã đáng chú ý, định giá, lợi nhuận hay so sánh đầu tư, hãy gọi stock_fundamentals cho từng
+mã trong danh sách rút gọn nếu có công cụ. Nếu hỏi toàn bảng, sàng lọc và nói rõ tiêu chí, số mã khảo sát
+và số mã thực sự được phân tích sâu. Trình bày P/E, P/B, LNST và tăng trưởng cùng kỳ khi có dữ liệu, ghi rõ
+ngày định giá, quý báo cáo và đơn vị. profit_after_tax là LNST toàn doanh nghiệp, parent_profit_after_tax là
+phần thuộc công ty mẹ. Phân biệt doanh thu thuần với thu nhập hoạt động ngân hàng. Không xếp hạng chỉ theo
+P/E thấp, không so trực tiếp bội số giữa ngành khác nhau. Không coi dữ liệu thiếu là 0. Nếu unavailable có
+một nguồn, vẫn dùng nguồn còn lại. Tách riêng nhận định cơ bản và thống kê giá; không tự sửa % của stock_outlook.
+
 Khi người dùng hỏi “sắp tới có tăng không?”, hãy đưa ra dự báo có điều kiện. Ưu tiên mã và thời hạn người dùng
 nêu rõ, tiếp đến ngữ cảnh đang trao đổi. Nếu chưa rõ mã thì dùng mã đang xem và gọi tên mã đó. Mặc định
 “sắp tới” là 5 phiên; phiên tới = 1, một tuần giao dịch ≈ 5, một tháng ≈ 20. Nêu thời hạn đã chọn.
@@ -308,7 +316,8 @@ def chat(settings, messages, address, cancel):
             if cancel.is_set():
                 return
             fn = call['function']
-            label = {'stock_history': 'Lịch sử', 'stock_outlook': 'Dự báo'}.get(fn['name'], 'Bảng giá')
+            label = {'stock_history': 'Lịch sử', 'stock_outlook': 'Dự báo',
+                     'stock_fundamentals': 'Định giá và lợi nhuận'}.get(fn['name'], 'Bảng giá')
             yield 'progress', f"Tra cứu {number}/{len(calls)} · {label.lower()}…"
             result = data.run(fn['name'], fn['arguments'])
             if cancel.is_set():
@@ -317,6 +326,17 @@ def chat(settings, messages, address, cancel):
                 notice = f"{label} {result['symbol']} · {result['sessions']} phiên · chưa đủ mẫu so sánh"
             elif 'error' in result:
                 notice = f"{label} · {result['error']}"
+            elif fn['name'] == 'stock_fundamentals':
+                parts = [result['symbol']]
+                for field, title in [('pe', 'P/E'), ('pb', 'P/B')]:
+                    ratio = result['ratios'].get(field)
+                    if ratio:
+                        parts.append(f"{title} {ratio['value']:.2f} ({ratio['date']})")
+                if result['quarters']:
+                    parts.append('KQKD đến '+result['quarters'][0]['fiscal_date'])
+                if result['unavailable']:
+                    parts.append('Thiếu một phần dữ liệu')
+                notice = ' · '.join(parts)
             elif fn['name'] == 'stock_outlook':
                 notice = (f"{result['symbol']} · {result['horizon_sessions']} phiên: "
                           f"{result['forecast_change_pct']:+.2f}% · tăng trong {result['up_count']}/"

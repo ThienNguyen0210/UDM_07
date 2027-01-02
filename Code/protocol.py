@@ -1,9 +1,11 @@
 """UDM_07: one UTF-8 JSON object per LF-terminated frame."""
+from dataclasses import dataclass
+from datetime import datetime
 import json
 import re
 import time
 
-from history_range import Range
+from history_range import Range, ICT, parse_date
 
 HOST, PORT = '127.0.0.1', 9070
 TIMEOUT = 6
@@ -14,6 +16,22 @@ HELLO = b'{"type":"subscribe","version":2}\n'
 
 def encode(message):
     return (json.dumps(message, separators=(',', ':')) + '\n').encode()
+
+
+@dataclass(frozen=True)
+class FundamentalsRequest:
+    symbol: str
+    end_date: str
+
+    @classmethod
+    def parse(cls, symbol, end_date=None):
+        if not isinstance(symbol, str) or not re.fullmatch('[A-Z0-9]{3,6}', symbol):
+            raise ValueError('invalid_symbol')
+        today = datetime.now(ICT).date()
+        cutoff = parse_date(end_date) if end_date is not None else today
+        if cutoff > today:
+            raise ValueError('future_date')
+        return cls(symbol, cutoff.isoformat())
 
 
 def parse_request(line):
@@ -27,6 +45,10 @@ def parse_request(line):
         raise ValueError('expected_version_2')
     if obj == {'type': 'subscribe', 'version': 2}:
         return None
+    if obj.get('type') == 'fundamentals' and set(obj) == {'type','version','symbol','end_date'}:
+        if obj['end_date'] is None:
+            raise ValueError('invalid_date')
+        return FundamentalsRequest.parse(obj['symbol'], obj['end_date'])
     if obj.get('type') == 'history_range':
         return Range.parse({k:v for k,v in obj.items() if k not in ('type', 'version')})
     if obj == {'type': 'universe', 'version': 2}:

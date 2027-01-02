@@ -10,7 +10,8 @@ import time
 
 from market_data import POLL_SECONDS, fetch_board, fetch_history, fetch_range
 from history_range import Range
-from protocol import HOST, PORT, TIMEOUT, MAX_SYMBOLS, encode, now_ms, parse_request
+from protocol import HOST, PORT, TIMEOUT, MAX_SYMBOLS, encode, now_ms, parse_request, FundamentalsRequest
+from fundamentals import fetch_fundamentals
 
 SOURCE_ERRORS = (ValueError, OSError, HTTPException, RecursionError)
 
@@ -30,6 +31,8 @@ class Market:
         self.history_cache = {}
         self.history_lock = asyncio.Lock()
         self.range_slots = asyncio.Semaphore(2)
+        self.fund_cache = {}
+        self.fund_lock = asyncio.Lock()
         self.sent_frames = self.sent_bytes = 0
         self.measure_since = time.monotonic()
         self.clients = {}
@@ -75,6 +78,25 @@ class Market:
                 raise ValueError('history_unavailable') from exc
             packet = encode(dict(type='history', rows=rows))
             self.history_cache[symbol] = now_ms(), packet
+            return packet
+
+    async def fundamentals(self, request):
+        if request.symbol not in {row['symbol'] for row in self.rows}:
+            raise ValueError('unknown_symbol')
+        async with self.fund_lock:
+            cached = self.fund_cache.get(request)
+            if cached and time.monotonic() < cached[0]:
+                return cached[1]
+            try:
+                result = await asyncio.to_thread(fetch_fundamentals, request)
+            except SOURCE_ERRORS as exc:
+                raise ValueError('fundamentals_unavailable') from exc
+            packet = encode(dict(type='fundamentals', **result))
+            if len(self.fund_cache) >= 256:
+                self.fund_cache.pop(next(iter(self.fund_cache)))
+            ttl = 60 if result['unavailable'] else 900
+            self.fund_cache[request] = time.monotonic()+ttl, packet
+            self.log(f'FUNDAMENTALS {request.symbol} cutoff={request.end_date} missing={result["unavailable"]}')
             return packet
 
     async def send_range(self, writer, window):
@@ -171,7 +193,9 @@ class Market:
                 await asyncio.wait_for(self.send_range(writer, symbol), 90)
                 return
             if symbol:
-                if symbol == 'universe':
+                if isinstance(symbol, FundamentalsRequest):
+                    packet = await asyncio.wait_for(self.fundamentals(symbol), 24)
+                elif symbol == 'universe':
                     packet = self.frame('snapshot', all_symbols=True)
                     self.log(f'UNIVERSE {peer} symbols={len(self.rows)}')
                 else:

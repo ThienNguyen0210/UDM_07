@@ -16,7 +16,11 @@ POLL_SECONDS = 10
 
 
 def request_prices(query):
-    request = Request(ENDPOINT + query, headers={'User-Agent': 'Mozilla/5.0 MarketPulse/2.0',
+    return request_records(ENDPOINT + query)
+
+
+def request_records(url):
+    request = Request(url, headers={'User-Agent': 'Mozilla/5.0 MarketPulse/2.0',
                                                 'Accept': 'application/json'})
     with urlopen(request, timeout=10) as response:
         raw = response.read(2_000_001)
