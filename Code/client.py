@@ -13,6 +13,7 @@ from feed import Feed
 from watchlist import Watchlist
 from navigation import Navigation
 from loading import LoadingCard
+from terminal_view import Terminal
 from chat_ui import ChatDialog
 from protocol import HOST, PORT
 
@@ -47,7 +48,7 @@ class Board(tk.Tk):
         self.seq = None
         header = tk.Frame(self, bg=BG, padx=9, pady=4)
         header.pack(fill='x')
-        self.logo = self.label(header, '▰  THỊ TRƯỜNG', GOLD, 12, 'bold')
+        self.logo = self.label(header, '◈  MARKET PULSE', GOLD, 12, 'bold')
         self.logo.pack(side='left', padx=(0, 10))
         self.view = self.button(header, 'Bảng giá', self.switch_view)
         self.button(header, 'CSV', self.export)
@@ -63,15 +64,23 @@ class Board(tk.Tk):
         self.footer = self.label(self, '', MUTED, 9)
         self.footer.pack(side='bottom', fill='x', padx=8, pady=2)
         self.footer.config(anchor='w')
-        self.quote = tk.Frame(self, bg=PANEL, padx=10, pady=4)
+        self.quote = tk.Frame(self, bg=PANEL, padx=12, pady=7)
         self.quote.pack(fill='x', pady=(0, 2))
         self.name = self.label(self.quote, '—  /  VND', TEXT, 13, 'bold')
         self.price = self.label(self.quote, '—', MINT, 16, 'bold')
         self.delta = self.label(self.quote, '', TEXT, 10, 'bold')
         for label in (self.name, self.price, self.delta):
             label.pack(side='left', padx=(0, 14))
-        self.info = self.label(self.quote, '', MUTED, 9)
-        self.info.pack(side='left')
+        self.metrics = tk.Frame(self.quote, bg=PANEL)
+        self.metrics.pack(side='left', fill='x', expand=True)
+        self.metric_cells = []
+        for title in ('Tham chiếu', 'Mở cửa', 'Cao nhất', 'Thấp nhất', 'Khối lượng'):
+            group = tk.Frame(self.metrics, bg=PANEL)
+            group.pack(side='left', expand=True, fill='x')
+            tk.Label(group,text=title,bg=PANEL,fg=MUTED,font=('Segoe UI',8)).pack(anchor='w')
+            metric = self.label(group,'—',TEXT,10,'bold')
+            metric.pack(anchor='w')
+            self.metric_cells.append(metric)
         self.stamp = self.label(self.quote, '', MUTED, 9)
         self.stamp.pack(side='right')
         self.body = tk.Frame(self, bg=BG)
@@ -93,10 +102,10 @@ class Board(tk.Tk):
         self.ma.config(fg=GOLD)
         self.mode = self.button(tools, 'Nến', self.toggle_mode, 'right')
         self.mode.config(fg=GOLD)
-        search = tk.Frame(self.book, bg=PANEL, padx=5, pady=4)
+        search = tk.Frame(self.book, bg=PANEL, padx=6, pady=6)
         search.pack(fill='x')
         self.star = self.button(search, '☆', self.filter_stars, 'right')
-        self.label(search, 'Tìm', MUTED, 9).pack(side='left', padx=3)
+        self.label(search, 'Tìm mã', MUTED, 9).pack(side='left', padx=3)
         self.query = tk.StringVar()
         self.search_box = tk.Entry(search, textvariable=self.query, width=8, relief='flat', bg=GRID,
                                    fg=TEXT, insertbackground=GOLD, font=('Consolas', 10))
@@ -128,6 +137,7 @@ class Board(tk.Tk):
         self.table.pack(fill='both', expand=True)
         self.table.bind('<Button-1>', self.pick)
         self.table.bind('<Double-Button-1>', self.open_chart)
+        self.terminal = Terminal(self, self.quote)
         self.loading = LoadingCard(self)
         self.nav = Navigation(self)
         self.nav.pack(fill='x', before=header)
@@ -172,22 +182,41 @@ class Board(tk.Tk):
             self.network()
 
     def resize(self, event):
-        if event.widget is self and self.compact != (event.width < 920):
-            self.compact = event.width < 920
-            self.logo.config(text='▰' if self.compact else '▰  THỊ TRƯỜNG')
+        if event.widget is not self:
+            return
+        compact = event.width < 940
+        if self.compact != compact:
+            self.compact = compact
+            self.logo.config(text='◈' if compact else '◈  MARKET PULSE')
+            if compact:
+                self.metrics.pack_forget()
+            else:
+                self.metrics.pack(side='left', fill='x', expand=True, before=self.stamp)
             self.layout()
+        else:
+            self.terminal.layout()
+        if event.height < 440:
+            self.terminal.strip.pack_forget()
+            self.quote.config(pady=2)
+        elif not self.terminal.strip.winfo_manager():
+            self.terminal.strip.pack(fill='x', before=self.quote, pady=(0,1))
+            self.quote.config(pady=7)
 
     def layout(self):
+        self.terminal.panel.pack_forget()
+        self.terminal.mode = None
+        self.book.pack_forget()
+        self.plot.pack_forget()
         if self.full_table:
-            self.plot.pack_forget()
-            self.book.pack_configure(fill='both', expand=True)
+            self.book.pack(side='right', fill='both', expand=True)
             self.table.config(displaycolumns='#all')
         else:
-            self.book.pack_configure(fill='y', expand=False)
-            self.book.config(width=210 if self.compact else 320)
+            self.book.config(width=202 if self.compact else 286)
+            self.book.pack(side='right', fill='y')
             cols = ('star', 'symbol', 'price') if self.compact else ('star', 'symbol', 'price', 'pct')
             self.table.config(displaycolumns=cols)
             self.plot.pack(side='left', fill='both', expand=True, padx=(0, 2))
+        self.terminal.layout()
         self.view.config(text='Biểu đồ' if self.full_table else 'Bảng giá')
         self.dirty = True
 
@@ -291,7 +320,8 @@ class Board(tk.Tk):
         self.history_error = False
         self.chart.draw()
         self.refresh_table()
-        for label in (self.name, self.price, self.delta, self.info, self.stamp):
+        self.terminal.render()
+        for label in (self.name, self.price, self.delta, self.stamp, *self.metric_cells):
             label.config(text='')
         self.loading.wait('Đang kết nối và nhận bảng giá ban đầu')
         self.state_text('Đang kết nối', GOLD)
@@ -364,6 +394,7 @@ class Board(tk.Tk):
         up = sum(r['change'] > 0 for r in self.rows.values())
         down = sum(r['change'] < 0 for r in self.rows.values())
         stars = f'★ {len(self.favorites)}' if self.saved else '★ Chỉ phiên này'
+        self.terminal.update_tickers()
         self.breadth.config(text=f'▲ {up}   ━ {len(self.rows)-up-down}   ▼ {down}    {stars}')
 
     def replot(self):
@@ -409,8 +440,10 @@ class Board(tk.Tk):
         self.price.config(text=f"{r['price']:,}", fg=color)
         self.delta.config(text=f"{r['change']:+,}   ({r['pct']:+.2f}%)", fg=color)
         self.stamp.config(text=local_time(r['ts']).strftime('%d/%m/%Y %H:%M:%S'))
-        self.info.config(text='' if self.compact else
-                         f"  Cao  {r['high']:,}     Thấp  {r['low']:,}     KL  {r['volume']:,}")
+        values = (r['price']-r['change'], r['open'], r['high'], r['low'], r['volume'])
+        for label, amount, shade in zip(self.metric_cells, values, (GOLD, TEXT, MINT, RED, TEXT)):
+            label.config(text=f'{amount:,}', fg=shade)
+        self.terminal.render()
 
     def show_rate(self, packet):
         now = time.monotonic()

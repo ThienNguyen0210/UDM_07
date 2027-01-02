@@ -78,6 +78,10 @@ Client hiển thị kết quả tra cứu trong hội thoại. Không đặt tr�
 
 Nếu sau 0,8 giây vẫn chưa nhận được bảng giá hoặc lịch sử của mã đang xem, một thẻ **Đang tải dữ liệu...** hiển thị tiến trình. Thẻ tự đóng khi tải xong, gặp lỗi hoặc ngắt kết nối. Chọn **Ẩn** để tiếp tục dùng ứng dụng trong lúc tải.
 
+## Bố cục thị trường
+
+Thanh giá phía trên ưu tiên mã đánh dấu sao. Bấm mã để chuyển biểu đồ. Ở cửa sổ rộng, cột phải hiển thị **Lịch sử phiên** (giá đóng cửa và khối lượng theo ngày) và **Tính thử**. Nhập giá VND và số cổ phiếu để tính giá trị, chênh lệch so với thị giá trước phí và thuế. Mua tính chênh lệch theo giá hiện tại trừ giá nhập, Bán theo chiều ngược lại. Đây là phép tính cục bộ, không gửi lệnh. Bấm **Ẩn tính thử** để dành thêm chỗ cho biểu đồ.
+
 ## Thanh menu desktop
 
 Trên Windows, các menu nằm ngay trên thanh tiêu đề tối. Kéo vùng trống cạnh menu để di chuyển cửa sổ hoặc nhấp đúp để phóng to/khôi phục. Các nút thu nhỏ, phóng to và đóng nằm bên phải.
